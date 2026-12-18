@@ -37,11 +37,10 @@ class AiConfig {
 
     @Bean
     @ConditionalOnProperty(name = "app.ai.provider", havingValue = "gemini")
-    DocumentAnalyzer geminiAnalyzer(RestClient.Builder builder,
-            @Value("${app.ai.gemini.base-url}") String baseUrl,
+    DocumentAnalyzer geminiAnalyzer(@Value("${app.ai.gemini.base-url}") String baseUrl,
             @Value("${app.ai.gemini.api-key:}") String apiKey,
             @Value("${app.ai.gemini.model}") String model) {
-        return new GeminiDocumentAnalyzer(builder, baseUrl, apiKey, model);
+        return new GeminiDocumentAnalyzer(RestClient.builder(), baseUrl, apiKey, model);
     }
 
     @Bean
