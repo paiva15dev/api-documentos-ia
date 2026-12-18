@@ -139,15 +139,8 @@ button.danger { color: var(--error); }
 
 .search { display: flex; gap: 8px; }
 .search input { flex: 1; }
-.results { list-style: none; padding: 0; margin: 16px 0 8px; display: grid; gap: 12px; }
-.results li { padding: 12px; border: 1px solid var(--border); border-radius: 8px; }
-.result-head { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; font-weight: 500; }
-.snippet { margin: 0; font-size: 0.9rem; line-height: 1.45; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
-.match { font-size: 0.75rem; padding: 1px 8px; border-radius: 999px; margin-left: auto; font-weight: 400; }
-.match-text { background: #dcfce7; color: #166534; }
-.match-meaning { background: #fef3c7; color: #92400e; }
 .empty-result { margin: 16px 0 8px; padding: 12px; border: 1px dashed var(--border); border-radius: 8px; color: var(--muted); }
-.snippet mark { background: #fff1a8; color: inherit; border-radius: 2px; padding: 0 1px; }
+.occurrence-snippet mark { background: #fff1a8; color: inherit; border-radius: 2px; padding: 0 1px; }
 
 .password-field { position: relative; display: block; }
 .password-field input { width: 100%; padding-right: 44px; }

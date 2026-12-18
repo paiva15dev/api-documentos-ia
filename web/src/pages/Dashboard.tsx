@@ -3,7 +3,6 @@ import { useEffect, useState } from 'react';
 import * as api from '../api';
 import { useAuth } from '../auth';
 import Documents from './Documents';
-import Search from './Search';
 
 export default function Dashboard() {
   const { logout } = useAuth();
@@ -28,8 +27,6 @@ export default function Dashboard() {
         {error && <p className="error" role="alert">{error}</p>}
 
         <Documents />
-
-        <Search />
 
         {me && (
           <section className="card">

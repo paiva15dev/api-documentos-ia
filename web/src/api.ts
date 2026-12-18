@@ -199,21 +199,6 @@ export function __setAccessTokenForTests(token: string | null) {
   accessToken = token;
 }
 
-export type SearchHit = {
-  documentId: string;
-  filename: string;
-  category: string | null;
-  /** Trecho com as palavras encontradas entre \u0002 e \u0003. */
-  snippet: string;
-  /** "texto": contém as palavras buscadas; "significado": só o assunto é parecido. */
-  matchType: 'texto' | 'significado';
-  score: number;
-};
-
-export function searchDocuments(q: string) {
-  return request<{ query: string; items: SearchHit[] }>(`/v1/search?${new URLSearchParams({ q, limit: '10' })}`);
-}
-
 export const CATEGORY_LABEL: Record<string, string> = {
   contrato: 'Contrato',
   nota_fiscal: 'Nota fiscal',

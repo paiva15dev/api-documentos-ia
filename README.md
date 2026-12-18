@@ -100,7 +100,7 @@ cd web && npm test
 
 ## Front-end
 
-Fica em `web/`. Tem cadastro, login, envio de PDF (arrastando ou escolhendo), lista com status, download e exclusão. A busca entra junto com a etapa de busca semântica.
+Fica em `web/`. Tem cadastro, login, envio de PDF (arrastando ou escolhendo), lista com status, resumo, download, exclusão e busca dentro de cada PDF ("Buscar no PDF"). A busca em todos os documentos (`/v1/search`) continua disponível na API, mas não tem tela.
 
 - **Tokens fora do alcance de scripts**: o access token fica só na memória e o refresh token num cookie `HttpOnly`, `Secure`, `SameSite=Strict`. Nada vai para o `localStorage`, que qualquer script injetado (XSS) conseguiria ler.
 - **Sessão sobrevive ao recarregar**: ao abrir a página, o front chama `/v1/auth/refresh` e o cookie devolve um access token novo.
