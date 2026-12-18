@@ -164,7 +164,7 @@ export function deleteDocument(id: string) {
  * O download precisa do token no cabeçalho, então não dá para usar um simples
  * <a href>. Baixamos o arquivo com fetch e entregamos ao navegador como Blob.
  */
-export async function downloadDocument(doc: DocumentItem) {
+export async function downloadDocument(doc: Pick<DocumentItem, "id" | "filename">) {
   const blob = await requestBlob(`/v1/documents/${encodeURIComponent(doc.id)}/file`);
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -190,3 +190,28 @@ async function requestBlob(path: string, retry = true): Promise<Blob> {
 export function __setAccessTokenForTests(token: string | null) {
   accessToken = token;
 }
+
+export type SearchHit = {
+  documentId: string;
+  filename: string;
+  category: string | null;
+  snippet: string;
+  score: number;
+};
+
+export function searchDocuments(q: string) {
+  return request<{ query: string; items: SearchHit[] }>(`/v1/search?${new URLSearchParams({ q, limit: '10' })}`);
+}
+
+export const CATEGORY_LABEL: Record<string, string> = {
+  contrato: 'Contrato',
+  nota_fiscal: 'Nota fiscal',
+  curriculo: 'Currículo',
+  relatorio: 'Relatório',
+  artigo: 'Artigo',
+  juridico: 'Jurídico',
+  financeiro: 'Financeiro',
+  documento_pessoal: 'Documento pessoal',
+  manual: 'Manual',
+  outro: 'Outro',
+};

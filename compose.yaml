@@ -16,6 +16,9 @@ x-app-env: &app-env
   # Sem valor padrão de propósito: sem JWT_SECRET no .env, a aplicação se recusa a
   # subir e diz o motivo no log.
   JWT_SECRET: ${JWT_SECRET:-}
+  # Embeddings: a API (perguntas) e o worker (documentos) PRECISAM usar o mesmo modelo.
+  EMBEDDINGS_PROVIDER: ${EMBEDDINGS_PROVIDER:-local}
+  VOYAGE_API_KEY: ${VOYAGE_API_KEY:-}
 
 x-app-depends: &app-depends
   postgres:

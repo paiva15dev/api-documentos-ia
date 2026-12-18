@@ -9,19 +9,6 @@ const STATUS_LABEL: Record<api.DocumentStatus, string> = {
   failed: 'Falhou',
 };
 
-const CATEGORY_LABEL: Record<string, string> = {
-  contrato: 'Contrato',
-  nota_fiscal: 'Nota fiscal',
-  curriculo: 'Currículo',
-  relatorio: 'Relatório',
-  artigo: 'Artigo',
-  juridico: 'Jurídico',
-  financeiro: 'Financeiro',
-  documento_pessoal: 'Documento pessoal',
-  manual: 'Manual',
-  outro: 'Outro',
-};
-
 function formatSize(bytes: number) {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
@@ -181,7 +168,7 @@ export default function Documents() {
                 <td className="filename" title={d.filename}>{d.filename}</td>
                 <td>{formatSize(d.sizeBytes)}</td>
                 <td>{d.pages ?? '–'}</td>
-                <td>{d.category ? <span className="category">{CATEGORY_LABEL[d.category] ?? d.category}</span> : '–'}</td>
+                <td>{d.category ? <span className="category">{api.CATEGORY_LABEL[d.category] ?? d.category}</span> : '–'}</td>
                 <td>
                   <span className={`badge ${d.status}`} title={d.error ?? undefined}>{STATUS_LABEL[d.status]}</span>
                   {d.status === 'failed' && d.error && <span className="hint block">{d.error}</span>}

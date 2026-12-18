@@ -14,7 +14,7 @@ API que recebe PDFs, processa cada um em segundo plano e devolve resumo, classif
 - Testcontainers (testes contra Postgres e Redis de verdade)
 - Front: React 19, Vite e TypeScript, servido por nginx
 - Claude (API da Anthropic, SDK oficial em Java) para resumo e classificação, com saída estruturada
-- Próximas etapas: busca semântica com embeddings
+- Embeddings: modelo local (all-MiniLM-L6-v2 via ONNX, padrão) ou Voyage AI; busca híbrida com pgvector (HNSW) e full-text em português
 
 ## Como rodar
 
@@ -37,6 +37,17 @@ ANTHROPIC_API_KEY=sk-ant-...
 ```
 
 Rodando pela IDE, em vez da chave dá para entrar com `ant auth login` (o SDK usa esse login automaticamente). Cada documento analisado consome créditos da sua conta da Anthropic.
+
+### Busca com Voyage AI (opcional)
+
+A busca funciona sem chave, com um modelo local. Para resultados melhores em português, crie uma chave em https://dash.voyageai.com e coloque no `.env`:
+
+```bash
+EMBEDDINGS_PROVIDER=voyage
+VOYAGE_API_KEY=pa-...
+```
+
+Os documentos enviados antes da troca continuam com os vetores do modelo antigo e só aparecem na busca por palavras até serem reenviados.
 
 Para rodar só o banco e a API pela IDE:
 
@@ -74,7 +85,8 @@ cd web && npm test
 | `GET /v1/documents?cursor=&limit=` | Lista os seus documentos, do mais novo ao mais antigo, paginado por cursor |
 | `GET /v1/documents/{id}` | Metadados e status de um documento seu |
 | `GET /v1/documents/{id}/file` | Baixa o PDF original |
-| `DELETE /v1/documents/{id}` | Apaga o registro e o arquivo |
+| `DELETE /v1/documents/{id}` | Apaga o registro, o arquivo e os trechos indexados |
+| `GET /v1/search?q=&limit=` | Busca híbrida (significado + palavras) nos seus documentos. Até 30 buscas por minuto |
 | `GET /health` | A API está de pé |
 | `GET /health/liveness` | O processo está vivo (o orquestrador reinicia se falhar) |
 | `GET /health/readiness` | A réplica pode receber tráfego (inclui o banco) |
@@ -97,7 +109,7 @@ Fica em `web/`. Tem cadastro, login, envio de PDF (arrastando ou escolhendo), li
 - [x] 3. Upload com dono: validação, storage, Row Level Security, testes de IDOR
 - [x] 4. Fila e workers: RabbitMQ, retries, idempotência, dead letter queue
 - [x] 5. IA: extração de texto, resumo e classificação, defesa contra prompt injection
-- [ ] 6. Busca semântica: chunks, embeddings, pgvector com HNSW
+- [x] 6. Busca semântica: chunks, embeddings, pgvector com HNSW
 - [ ] 7. Escala: pool, cache, cotas, teste de carga com k6
 - [ ] 8. Privacidade: criptografia envelope, retenção, export e exclusão (LGPD)
 - [ ] 9. Deploy público
@@ -184,3 +196,25 @@ No pior caso, um documento malicioso consegue um resumo errado dele mesmo. O arq
 **Custo e qualidade.** Modelo `claude-opus-5-5` com esforço `medium` (configurável por `AI_MODEL` e `AI_EFFORT`). Os tokens de cada análise aparecem no log do worker, o que ajuda a estimar custo por documento.
 
 **Testes sem gastar.** `ClaudeDocumentAnalyzerTest` sobe um servidor HTTP falso no lugar da API e confere o que enviamos (schema, fallback, documento escapado) e como tratamos recusa, 400 e 529. Os testes de integração usam o analisador falso.
+
+## Decisões da etapa 6
+
+**Trechos, não documentos inteiros.** Cada documento é dividido em trechos de ~1.000 caracteres com 200 de sobreposição, cortando de preferência em fim de parágrafo ou de frase. Um vetor só para 50 páginas "dilui" o significado; com trechos, a busca aponta o pedaço certo e o resultado mostra esse pedaço.
+
+**Busca híbrida.** Dois rankings, juntados com Reciprocal Rank Fusion (soma de `1/(60 + posição)`):
+- semântico: distância de cosseno entre o vetor da pergunta e o de cada trecho (pgvector);
+- por palavras: full-text do Postgres com o dicionário `portuguese` ("aluguéis" casa com "aluguel").
+
+A semântica acha sinônimos; a de palavras acerta nomes, números e siglas (IPCA, CNPJ). O RRF só olha posições, então não precisa calibrar escalas diferentes.
+
+**Modelo local fraco em português (medido).** O all-MiniLM-L6-v2 foi treinado em inglês. Num teste com frases em português, a similaridade entre pergunta e documento certo ficou quase igual à do documento errado. Na prática, com o modelo local quem faz o trabalho pesado é a busca por palavras, e a semântica ajuda pouco. Com a Voyage (`voyage-4`, multilíngue) a parte semântica passa a valer de verdade. Por isso o provedor é uma interface: trocar é uma variável de ambiente.
+
+**HNSW.** Sem índice, cada busca compara a pergunta com todos os vetores. O índice HNSW navega um grafo e visita só uma fração, trocando um pouco de precisão por muita velocidade. Como cada modelo tem uma dimensão (384 local, 1024 Voyage), a coluna não tem dimensão fixa e há um índice parcial por modelo, por expressão (`embedding::vector(384)`). A consulta repete exatamente essa expressão; conferido com `EXPLAIN`, que mostra `Index Scan using document_chunks_hnsw_local_idx`.
+
+**Índice aproximado + RLS: a armadilha.** O HNSW devolve os vizinhos mais próximos de todos os usuários e só depois o RLS filtra os do dono. Com milhares de usuários, os 40 primeiros podem ser todos de outras pessoas, e a busca voltaria vazia sem erro nenhum. A busca iterativa do pgvector (`SET LOCAL hnsw.iterative_scan = relaxed_order`) continua andando no índice até achar linhas suficientes que passam no filtro. Em escala maior, a saída seria particionar por usuário ou usar um índice por tenant.
+
+**Isolamento e LGPD.** A tabela de trechos tem RLS igual à de documentos (outro usuário não vê nem trechos), e `ON DELETE CASCADE`: apagar o documento apaga o texto indexado. Agora guardamos texto do usuário no banco, necessário para mostrar o trecho encontrado; a criptografia disso entra na etapa 8.
+
+**Custo e abuso.** Cada busca gera um embedding (CPU no modelo local, dinheiro na Voyage). Limite de 30 buscas por minuto por usuário, contado no Redis. O embedding da pergunta é calculado fora da transação para não segurar conexão do pool.
+
+**Consistência.** O worker grava o resultado da IA e os trechos na mesma transação: ou o documento fica "Pronto" e buscável, ou nada muda e a fila tenta de novo.

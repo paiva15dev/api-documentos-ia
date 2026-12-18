@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import * as api from '../api';
 import { useAuth } from '../auth';
 import Documents from './Documents';
+import Search from './Search';
 
 export default function Dashboard() {
   const { logout } = useAuth();
@@ -28,11 +29,7 @@ export default function Dashboard() {
 
         <Documents />
 
-        <section className="card">
-          <h2>Busca</h2>
-          <input type="search" placeholder="Ex.: contratos com multa por atraso" disabled />
-          <p className="muted small">A busca pelo significado do texto chega junto com o processamento por IA.</p>
-        </section>
+        <Search />
 
         {me && (
           <section className="card">

@@ -6,7 +6,7 @@ public class TooManyAttemptsException extends RuntimeException {
 
     private final Duration retryAfter;
 
-    TooManyAttemptsException(Duration retryAfter) {
+    public TooManyAttemptsException(Duration retryAfter) {
         super("Muitas tentativas");
         this.retryAfter = retryAfter;
     }

@@ -15,6 +15,9 @@ import dev.paiva.docs.ai.DocumentAnalyzer;
 import dev.paiva.docs.document.PdfInspector.InvalidPdfException;
 import dev.paiva.docs.document.PdfInspector.PdfContent;
 import dev.paiva.docs.queue.DocumentJob;
+import dev.paiva.docs.search.ChunkStore;
+import dev.paiva.docs.search.Chunker;
+import dev.paiva.docs.search.EmbeddingProvider;
 import dev.paiva.docs.queue.QueueNames;
 import dev.paiva.docs.storage.ObjectStorage;
 
@@ -44,10 +47,15 @@ class DocumentWorker {
     private final ObjectStorage storage;
     private final PdfInspector inspector;
     private final DocumentAnalyzer analyzer;
+    private final EmbeddingProvider embeddings;
+    private final ChunkStore chunkStore;
+    private final Chunker chunker = new Chunker(1000, 200);
     private final int maxTextChars;
 
     DocumentWorker(DocumentRepository documents, OwnerScope scope, ObjectStorage storage, PdfInspector inspector,
-            DocumentAnalyzer analyzer, AiProperties ai) {
+            DocumentAnalyzer analyzer, AiProperties ai, EmbeddingProvider embeddings, ChunkStore chunkStore) {
+        this.embeddings = embeddings;
+        this.chunkStore = chunkStore;
         this.documents = documents;
         this.scope = scope;
         this.storage = storage;
@@ -79,9 +87,23 @@ class DocumentWorker {
         try {
             var pdf = inspector.read(storage.get(key));
             var analysis = analyzer.analyze(toInput(filename, pdf));
-            scope.run(owner, () -> documents.markDone(id, owner, pdf.pages(), analysis.summary(),
-                    analysis.category().name(), analysis.tags().toArray(String[]::new), analysis.model(),
-                    Instant.now()));
+
+            // Busca: divide em trechos e gera os embeddings, também fora da transação.
+            // PDF escaneado não tem texto extraído; indexamos o resumo da IA no lugar.
+            var chunks = chunker.split(pdf.scanned() ? analysis.summary() : pdf.text());
+            var vectors = embeddings.embedDocuments(chunks);
+
+            // Resultado e trechos gravados na MESMA transação: ou o documento fica pronto
+            // e buscável, ou nada muda e a fila tenta de novo.
+            scope.run(owner, () -> {
+                int updated = documents.markDone(id, owner, pdf.pages(), analysis.summary(),
+                        analysis.category().name(), analysis.tags().toArray(String[]::new), analysis.model(),
+                        Instant.now());
+                if (updated == 1) {
+                    chunkStore.replace(id, owner, chunks, vectors, embeddings.model());
+                }
+                return updated;
+            });
             log.info("Documento {} processado: {} páginas, categoria {}", id, pdf.pages(), analysis.category());
         } catch (InvalidPdfException | AnalysisRejectedException e) {
             scope.run(owner, () -> documents.markFailed(id, owner, e.getMessage(), Instant.now()));

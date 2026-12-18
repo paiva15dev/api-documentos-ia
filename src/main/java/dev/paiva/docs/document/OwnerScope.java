@@ -17,7 +17,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * requisição que a pegasse do pool enxergaria os documentos do usuário anterior.
  */
 @Component
-class OwnerScope {
+public class OwnerScope {
 
     private final TransactionTemplate tx;
     private final JdbcTemplate jdbc;
@@ -27,7 +27,7 @@ class OwnerScope {
         this.jdbc = jdbc;
     }
 
-    <T> T run(UUID ownerId, Supplier<T> work) {
+    public <T> T run(UUID ownerId, Supplier<T> work) {
         return tx.execute(status -> {
             jdbc.execute("SET LOCAL ROLE documentos_app");
             jdbc.queryForObject("select set_config('app.user_id', ?, true)", String.class, ownerId.toString());

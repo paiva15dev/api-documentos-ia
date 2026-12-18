@@ -98,6 +98,14 @@ app:
     # ~1,5 milhão de caracteres cabe com folga na janela de contexto do modelo.
     max-text-chars: 1500000
     timeout: 5m
+  embeddings:
+    # "local": modelo pequeno dentro da JVM, sem chave (padrão).
+    # "voyage": Voyage AI, melhor em português; chave em VOYAGE_API_KEY.
+    # Trocar de provedor exige reprocessar os documentos: vetores de modelos
+    # diferentes não se comparam.
+    provider: ${EMBEDDINGS_PROVIDER:local}
+    voyage-base-url: ${VOYAGE_BASE_URL:https://api.voyageai.com}
+    voyage-api-key: ${VOYAGE_API_KEY:}
   outbox:
     relay-enabled: ${OUTBOX_RELAY_ENABLED:true}
     poll-interval: 500ms
@@ -107,6 +115,8 @@ app:
     # Falhas seguidas por conta numa janela (contra força bruta numa conta só).
     login-failures-per-account: 5
     window: 15m
+    # Buscas por usuário por minuto (cada busca gera um embedding).
+    search-per-minute: ${RATE_LIMIT_SEARCH_PER_MINUTE:30}
 
 server:
   # "native" só quando a API está atrás de um proxy confiável (o nginx do Compose).

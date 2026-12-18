@@ -136,3 +136,11 @@ button.danger { color: var(--error); }
 .tags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .tag { font-size: 0.75rem; padding: 1px 8px; border-radius: 999px; background: var(--border); color: var(--muted); }
 .tags .hint { margin-left: auto; }
+
+.search { display: flex; gap: 8px; }
+.search input { flex: 1; }
+.results { list-style: none; padding: 0; margin: 16px 0 8px; display: grid; gap: 12px; }
+.results li { padding: 12px; border: 1px solid var(--border); border-radius: 8px; }
+.result-head { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; font-weight: 500; }
+.snippet { margin: 0; font-size: 0.9rem; line-height: 1.45; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.snippet mark { background: #fff1a8; color: inherit; border-radius: 2px; padding: 0 1px; }

@@ -81,6 +81,13 @@
             <version>3.0.8</version>
         </dependency>
 
+        <!-- Embeddings locais: modelo pequeno (all-MiniLM-L6-v2 quantizado) rodando via ONNX
+             dentro da própria JVM. Sem chave, sem custo, o texto não sai do servidor. -->
+        <dependency>
+            <groupId>dev.langchain4j</groupId>
+            <artifactId>langchain4j-embeddings-all-minilm-l6-v2-q</artifactId>
+            <version>1.25.0-beta35</version>
+        </dependency>
         <!-- IA: SDK oficial da Anthropic (Claude) -->
         <dependency>
             <groupId>com.anthropic</groupId>
