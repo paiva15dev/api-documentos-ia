@@ -1,0 +1,51 @@
+spring:
+  application:
+    name: api-documentos-ia
+
+  # Credenciais sempre por variável de ambiente. Os valores padrão abaixo
+  # servem só para o Docker Compose local; em produção, nada de segredo aqui.
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/documentos}
+    username: ${DB_USER:documentos}
+    password: ${DB_PASSWORD:documentos}
+    # Pool de conexões (HikariCP). Cada réplica da API abre no máximo
+    # "maximum-pool-size" conexões. Com 10 réplicas x 10 = 100 conexões no banco.
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:10}
+      minimum-idle: 2
+      connection-timeout: 3000 # ms esperando uma conexão livre antes de falhar
+      max-lifetime: 1800000 # recicla conexões a cada 30 min
+
+  jpa:
+    # O schema é responsabilidade do Flyway; o Hibernate só confere se bate.
+    hibernate:
+      ddl-auto: validate
+    # Não segurar a conexão durante a renderização da resposta.
+    open-in-view: false
+
+  flyway:
+    enabled: true
+
+server:
+  # Ao desligar, termina as requisições em andamento antes de sair.
+  shutdown: graceful
+  error:
+    include-stacktrace: never
+    include-message: never
+
+management:
+  endpoints:
+    web:
+      base-path: /
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true # expõe /health/liveness e /health/readiness
+      show-details: never # não revelar versões e infraestrutura para quem chama
+      group:
+        # "pronto" só quando o banco responde: o balanceador não manda
+        # tráfego para uma réplica que ainda não consegue atender.
+        readiness:
+          include: readinessState,db
