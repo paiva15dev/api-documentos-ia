@@ -154,3 +154,4 @@ button.danger { color: var(--error); }
 }
 .password-field .reveal:hover { color: inherit; background: var(--border); }
 .password-field .reveal:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.tags .hint.demo { color: #9a6700; }

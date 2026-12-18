@@ -189,7 +189,13 @@ export default function Documents() {
                       {d.tags.map((t) => (
                         <span key={t} className="tag">#{t}</span>
                       ))}
-                      {d.aiModel && <span className="hint">gerado por {d.aiModel}</span>}
+                      {d.aiModel === 'fake' ? (
+                        <span className="hint demo" title="AI_PROVIDER=fake: o texto acima é só o começo do documento, sem IA">
+                          prévia sem IA (modo demonstração)
+                        </span>
+                      ) : (
+                        d.aiModel && <span className="hint">resumo gerado por {d.aiModel}</span>
+                      )}
                     </div>
                   </td>
                 </tr>
