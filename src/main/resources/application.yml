@@ -116,6 +116,10 @@ app:
     relay-enabled: ${OUTBOX_RELAY_ENABLED:true}
     poll-interval: 500ms
   rate-limit:
+    # Limite de tentativas de login. Desligado por padrão para testar à vontade na
+    # máquina local. Em produção, ligue (RATE_LIMIT_ENABLED=true): sem ele, um robô pode
+    # testar milhares de senhas por minuto.
+    enabled: ${RATE_LIMIT_ENABLED:false}
     # Tentativas de login por IP numa janela (contra robôs varrendo contas).
     login-per-ip: ${RATE_LIMIT_LOGIN_PER_IP:20}
     # Falhas seguidas por conta numa janela (contra força bruta numa conta só).

@@ -12,6 +12,8 @@ import org.springframework.test.web.servlet.MockMvc;
         "app.security.jwt-secret=q8Fz3XGm0e1oP7Vb2kR9tYwL5sNcU4hJ6dA0iQxZ8vE1gM3rT7yK2nB5wC9fH4jL",
         // Testes rápidos: outbox e retries com intervalos curtos.
         "app.outbox.poll-interval=100ms",
+        // Os testes verificam o limite de tentativas de login, então ele fica ligado aqui.
+        "app.rate-limit.enabled=true",
         "spring.rabbitmq.listener.simple.retry.initial-interval=100ms",
         "spring.rabbitmq.listener.simple.retry.max-interval=200ms",
 })

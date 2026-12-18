@@ -27,7 +27,7 @@ import org.springframework.stereotype.Component;
 class LoginRateLimiter {
 
     @ConfigurationProperties("app.rate-limit")
-    record Props(int loginPerIp, int loginFailuresPerAccount, Duration window) {
+    record Props(boolean enabled, int loginPerIp, int loginFailuresPerAccount, Duration window) {
     }
 
     private static final Logger log = LoggerFactory.getLogger(LoginRateLimiter.class);
@@ -91,6 +91,10 @@ class LoginRateLimiter {
      * todo mundo. Para dados mais sensíveis, o certo seria fail-closed (negar).
      */
     private void guard(Runnable action) {
+        // Desligado (padrão no ambiente local): não conta nem bloqueia nada.
+        if (!props.enabled()) {
+            return;
+        }
         try {
             action.run();
         } catch (TooManyAttemptsException e) {
