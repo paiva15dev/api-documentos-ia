@@ -10,6 +10,7 @@ API que recebe PDFs, processa cada um em segundo plano e devolve resumo, classif
 - Spring Security com JWT e senhas em Argon2id
 - Redis (rate limit; depois, cache)
 - Testcontainers (testes contra Postgres e Redis de verdade)
+- Front: React 19, Vite e TypeScript, servido por nginx
 - Próximas etapas: RabbitMQ, storage S3/MinIO
 
 ## Como rodar
@@ -19,8 +20,9 @@ Pré-requisitos: Docker e Java 21.
 ```bash
 cp .env.example .env        # ajuste a senha e gere o JWT_SECRET
 docker compose up -d --build
-curl localhost:8080/health  # {"status":"UP", ...}
 ```
+
+Abra http://localhost:3000 para usar o front. A API responde direto em http://localhost:8080 (`curl localhost:8080/health`).
 
 Para rodar só o banco e a API pela IDE:
 
@@ -30,10 +32,19 @@ export JWT_SECRET=$(openssl rand -base64 48)
 ./mvnw spring-boot:run
 ```
 
-Testes (precisa do Docker rodando):
+Front em modo desenvolvimento (com a API rodando em localhost:8080):
+
+```bash
+cd web
+npm install
+npm run dev   # http://localhost:5173
+```
+
+Testes (a API precisa do Docker rodando):
 
 ```bash
 ./mvnw verify
+cd web && npm test
 ```
 
 ## Endpoints disponíveis
@@ -41,13 +52,24 @@ Testes (precisa do Docker rodando):
 | Rota | Para que serve |
 | --- | --- |
 | `POST /v1/auth/register` | Cria a conta (`email`, `password` com 12 a 128 caracteres) |
-| `POST /v1/auth/login` | Devolve `accessToken` (15 min) e `refreshToken` (30 dias) |
-| `POST /v1/auth/refresh` | Troca o refresh token por um par novo (o antigo deixa de valer) |
-| `POST /v1/auth/logout` | Revoga o refresh token |
+| `POST /v1/auth/login` | Devolve o `accessToken` (15 min) e grava o refresh token (30 dias) num cookie httpOnly |
+| `POST /v1/auth/refresh` | Usa o cookie para emitir um access token novo e troca o cookie (o antigo deixa de valer) |
+| `POST /v1/auth/logout` | Revoga o refresh token e apaga o cookie |
 | `GET /v1/me` | Dados da conta logada (precisa de `Authorization: Bearer <token>`) |
 | `GET /health` | A API está de pé |
 | `GET /health/liveness` | O processo está vivo (o orquestrador reinicia se falhar) |
 | `GET /health/readiness` | A réplica pode receber tráfego (inclui o banco) |
+
+## Front-end
+
+Fica em `web/`. Tem cadastro, login e o painel do usuário; upload, lista e busca entram junto com as etapas da API.
+
+- **Tokens fora do alcance de scripts**: o access token fica só na memória e o refresh token num cookie `HttpOnly`, `Secure`, `SameSite=Strict`. Nada vai para o `localStorage`, que qualquer script injetado (XSS) conseguiria ler.
+- **Sessão sobrevive ao recarregar**: ao abrir a página, o front chama `/v1/auth/refresh` e o cookie devolve um access token novo.
+- **Renovação automática e sem corrida**: quando a API responde 401, o front renova o token uma vez e repete a chamada. Várias renovações simultâneas viram uma única chamada, porque cada refresh token vale uma vez só e um segundo uso derruba todas as sessões.
+- **Mesma origem**: o nginx serve o front e repassa `/v1` para a API (no desenvolvimento, quem faz isso é o Vite). Não há CORS para configurar e o cookie funciona.
+- **Cabeçalhos de segurança no nginx**: Content-Security-Policy restrita à própria origem, `nosniff`, `no-referrer` e bloqueio de iframe.
+- **IP real do cliente**: o nginx substitui o `X-Forwarded-For` pelo IP que chegou nele, e a API só confia nesse cabeçalho porque está atrás do nginx. Sem isso, todos os usuários teriam o IP do nginx e o rate limit por IP bloquearia todo mundo junto.
 
 ## Roteiro
 

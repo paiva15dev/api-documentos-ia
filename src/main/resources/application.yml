@@ -49,6 +49,9 @@ app:
     window: 15m
 
 server:
+  # "native" só quando a API está atrás de um proxy confiável (o nginx do Compose).
+  # Exposta direto na internet, confiar nesses cabeçalhos deixaria o cliente forjar o IP.
+  forward-headers-strategy: ${FORWARD_HEADERS:none}
   # Ao desligar, termina as requisições em andamento antes de sair.
   shutdown: graceful
   error:

@@ -34,8 +34,11 @@ services:
       DB_USER: ${DB_USER:-documentos}
       DB_PASSWORD: ${DB_PASSWORD:-documentos}
       REDIS_HOST: redis
-      # Sem valor padrão de propósito: a API não sobe sem uma chave definida no .env.
-      JWT_SECRET: ${JWT_SECRET:?defina JWT_SECRET no arquivo .env}
+      # Sem valor padrão de propósito: sem JWT_SECRET no .env, a API se recusa a subir
+      # e diz o motivo no log.
+      JWT_SECRET: ${JWT_SECRET:-}
+      # A API confia no X-Forwarded-For só porque está atrás do nginx (rede interna).
+      FORWARD_HEADERS: native
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
@@ -43,6 +46,13 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+
+  web:
+    build: ./web
+    ports:
+      - "127.0.0.1:3000:8080" # abra http://localhost:3000
+    depends_on:
+      - api
 
 volumes:
   pgdata:

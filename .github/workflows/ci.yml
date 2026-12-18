@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 jobs:
-  build:
+  api:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -21,3 +21,21 @@ jobs:
       # Os testes sobem um Postgres real com Testcontainers (o runner já tem Docker).
       - name: Build e testes
         run: ./mvnw -B verify
+
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - name: Testes
+        run: npm test
+      - name: Type check e build
+        run: npm run build

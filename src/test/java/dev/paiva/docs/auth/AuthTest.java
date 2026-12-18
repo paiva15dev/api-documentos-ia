@@ -19,6 +19,8 @@ import org.springframework.test.web.servlet.ResultActions;
 
 import com.jayway.jsonpath.JsonPath;
 
+import jakarta.servlet.http.Cookie;
+
 import dev.paiva.docs.IntegrationTest;
 
 class AuthTest extends IntegrationTest {
@@ -69,6 +71,7 @@ class AuthTest extends IntegrationTest {
         String body = login(email, SENHA).andExpect(status().isOk())
                 .andExpect(jsonPath("$.tokenType").value("Bearer"))
                 .andExpect(jsonPath("$.expiresIn").value(900))
+                .andExpect(jsonPath("$.refreshToken").doesNotExist())
                 .andReturn().getResponse().getContentAsString();
 
         String access = JsonPath.read(body, "$.accessToken");
@@ -114,13 +117,25 @@ class AuthTest extends IntegrationTest {
     // ---------- refresh token ----------
 
     @Test
+    void refreshTokenVemEmCookieProtegido() throws Exception {
+        String email = novoEmail();
+        register(email, SENHA);
+        String setCookie = login(email, SENHA).andReturn().getResponse().getHeader("Set-Cookie");
+        assertThat(setCookie).contains("HttpOnly", "Secure", "SameSite=Strict", "Path=/v1/auth");
+    }
+
+    @Test
+    void refreshSemCookieEhRecusado() throws Exception {
+        mvc.perform(post("/v1/auth/refresh")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void refreshRotacionaEReusoRevogaTodasAsSessoes() throws Exception {
         String email = novoEmail();
         register(email, SENHA);
-        String r1 = JsonPath.read(login(email, SENHA).andReturn().getResponse().getContentAsString(), "$.refreshToken");
+        String r1 = refreshCookie(login(email, SENHA));
 
-        String r2 = JsonPath.read(refresh(r1).andExpect(status().isOk()).andReturn().getResponse().getContentAsString(),
-                "$.refreshToken");
+        String r2 = refreshCookie(refresh(r1).andExpect(status().isOk()));
         assertThat(r2).isNotEqualTo(r1);
 
         // Alguém reusa o token antigo (roubado): é recusado...
@@ -133,9 +148,10 @@ class AuthTest extends IntegrationTest {
     void logoutInvalidaORefreshToken() throws Exception {
         String email = novoEmail();
         register(email, SENHA);
-        String r1 = JsonPath.read(login(email, SENHA).andReturn().getResponse().getContentAsString(), "$.refreshToken");
-        mvc.perform(post("/v1/auth/logout").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"refreshToken\":\"" + r1 + "\"}")).andExpect(status().isNoContent());
+        String r1 = refreshCookie(login(email, SENHA));
+        mvc.perform(post("/v1/auth/logout").cookie(new Cookie("refresh_token", r1)))
+                .andExpect(status().isNoContent())
+                .andExpect(header().string("Set-Cookie", org.hamcrest.Matchers.containsString("Max-Age=0")));
         refresh(r1).andExpect(status().isUnauthorized());
     }
 
@@ -143,7 +159,7 @@ class AuthTest extends IntegrationTest {
     void refreshTokenNoBancoEstaComHash() throws Exception {
         String email = novoEmail();
         register(email, SENHA);
-        String r1 = JsonPath.read(login(email, SENHA).andReturn().getResponse().getContentAsString(), "$.refreshToken");
+        String r1 = refreshCookie(login(email, SENHA));
         Integer emClaro = jdbc.queryForObject("select count(*) from refresh_tokens where token_hash = ?", Integer.class, r1);
         assertThat(emClaro).isZero();
     }
@@ -186,7 +202,10 @@ class AuthTest extends IntegrationTest {
     }
 
     ResultActions refresh(String token) throws Exception {
-        return mvc.perform(post("/v1/auth/refresh").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"refreshToken\":\"" + token + "\"}"));
+        return mvc.perform(post("/v1/auth/refresh").cookie(new Cookie("refresh_token", token)));
+    }
+
+    static String refreshCookie(ResultActions r) {
+        return r.andReturn().getResponse().getCookie("refresh_token").getValue();
     }
 }
