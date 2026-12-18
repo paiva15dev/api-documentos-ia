@@ -112,6 +112,11 @@ app:
     provider: ${EMBEDDINGS_PROVIDER:local}
     voyage-base-url: ${VOYAGE_BASE_URL:https://api.voyageai.com}
     voyage-api-key: ${VOYAGE_API_KEY:}
+  search:
+    # Similaridade mínima (0 a 1) para um trecho aparecer só pelo significado, sem conter
+    # as palavras buscadas. Vazio = o padrão de cada modelo (local 0.6, voyage 0.45,
+    # gemini 0.7). Subir = menos resultados "parecidos"; descer = mais (e mais ruído).
+    min-similarity: ${SEARCH_MIN_SIMILARITY:}
   outbox:
     relay-enabled: ${OUTBOX_RELAY_ENABLED:true}
     poll-interval: 500ms

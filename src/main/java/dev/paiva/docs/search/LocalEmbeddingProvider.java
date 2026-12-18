@@ -24,6 +24,16 @@ class LocalEmbeddingProvider implements EmbeddingProvider {
         return MODEL;
     }
 
+    /**
+     * Medido: em português, o documento certo e o errado ficam entre 0,1 e 0,45. Com
+     * 0,6, o modelo local quase nunca traz resultado só pelo significado, o que é honesto:
+     * ele não entende bem português.
+     */
+    @Override
+    public double minSimilarity() {
+        return 0.6;
+    }
+
     @Override
     public int dimensions() {
         return 384;

@@ -45,6 +45,14 @@ class VoyageEmbeddingProvider implements EmbeddingProvider {
         return MODEL;
     }
 
+    /**
+     * Estimativa inicial; ajuste com SEARCH_MIN_SIMILARITY olhando resultados reais.
+     */
+    @Override
+    public double minSimilarity() {
+        return 0.45;
+    }
+
     @Override
     public int dimensions() {
         return DIMENSIONS;

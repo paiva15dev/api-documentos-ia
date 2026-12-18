@@ -3,18 +3,12 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import * as api from '../api';
 
 /**
- * Destaca as palavras da busca no trecho. Monta elementos React (o texto continua
- * escapado); nada de dangerouslySetInnerHTML com texto vindo do documento.
+ * O servidor marca as palavras encontradas com \u0002 (início) e \u0003 (fim). Aqui
+ * viram <mark>. Montamos elementos React (o texto continua escapado); nada de
+ * dangerouslySetInnerHTML com texto vindo do documento.
  */
-function highlight(text: string, query: string): ReactNode[] {
-  const words = query
-    .toLowerCase()
-    .split(/\s+/)
-    .filter((w) => w.length >= 3)
-    .map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-  if (words.length === 0) return [text];
-  const re = new RegExp(`(${words.join('|')})`, 'gi');
-  return text.split(re).map((part, i) => (i % 2 === 1 ? <mark key={i}>{part}</mark> : part));
+function highlight(text: string): ReactNode[] {
+  return text.split(/\u0002([^\u0003]*)\u0003/).map((part, i) => (i % 2 === 1 ? <mark key={i}>{part}</mark> : part));
 }
 
 export default function Search() {
@@ -59,7 +53,11 @@ export default function Search() {
       </form>
       {error && <p className="error" role="alert">{error}</p>}
 
-      {results && results.length === 0 && <p className="muted small">Nada encontrado para "{searched}".</p>}
+      {results && results.length === 0 && (
+        <p className="empty-result" role="status">
+          Nenhum documento contém "<strong>{searched}</strong>", e nenhum trecho é parecido o suficiente.
+        </p>
+      )}
       {results && results.length > 0 && (
         <ol className="results">
           {results.map((r) => (
@@ -69,13 +67,20 @@ export default function Search() {
                   {r.filename}
                 </button>
                 {r.category && <span className="tag">{api.CATEGORY_LABEL[r.category] ?? r.category}</span>}
+                {r.matchType === 'texto' ? (
+                  <span className="match match-text">contém o termo</span>
+                ) : (
+                  <span className="match match-meaning" title="Não contém as palavras buscadas, mas o assunto é parecido">
+                    parecido pelo significado
+                  </span>
+                )}
               </div>
-              <p className="snippet">{highlight(r.snippet, searched)}</p>
+              <p className="snippet">{highlight(r.snippet)}</p>
             </li>
           ))}
         </ol>
       )}
-      <p className="hint">Busca pelo significado e pelas palavras do texto, só nos seus documentos.</p>
+      <p className="hint">Primeiro os documentos que contêm as palavras buscadas; depois, se houver, os de assunto parecido. Só nos seus documentos.</p>
     </section>
   );
 }

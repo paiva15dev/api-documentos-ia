@@ -60,10 +60,23 @@ class SearchTest extends IntegrationTest {
         assertThat(firstHit(token, "IPCA")).isEqualTo(contrato);
         assertThat(firstHit(token, "multa por sair do apartamento")).isEqualTo(contrato);
         assertThat(firstHit(token, "crescimento das vendas")).isEqualTo(relatorio);
-        // Sem nenhuma palavra em comum com o texto, a busca por palavras não acha nada,
-        // mas a parte semântica ainda devolve os trechos mais próximos. (A qualidade dessa
-        // parte depende do modelo: o local é fraco em português; a Voyage é bem melhor.)
-        assertThat(JsonPath.<List<?>>read(search(token, "quarterly revenue growth"), "$.items")).isNotEmpty();
+
+        // Quem contém a palavra vem marcado como "texto", com a palavra destacada.
+        String ipca = search(token, "IPCA");
+        assertThat(JsonPath.<String>read(ipca, "$.items[0].matchType")).isEqualTo("texto");
+        assertThat(JsonPath.<String>read(ipca, "$.items[0].snippet")).contains("\u0002IPCA\u0003");
+        // Só o contrato tem "IPCA": o relatório não pode aparecer como "parecido".
+        assertThat(JsonPath.<List<?>>read(ipca, "$.items")).hasSize(1);
+    }
+
+    @Test
+    void palavraQueNaoExisteNaoTrazResultado() throws Exception {
+        uploadAndWait(token, "gabarito.pdf", "Gabarito da prova de matemática.", "1) A  2) C  3) B  4) D");
+
+        // Antes, a parte semântica sempre devolvia "o trecho mais próximo", mesmo sem
+        // nada a ver. Agora, sem a palavra e sem similaridade suficiente, a lista vem vazia.
+        assertThat(JsonPath.<List<?>>read(search(token, "fotossíntese"), "$.items")).isEmpty();
+        assertThat(JsonPath.<List<?>>read(search(token, "quarterly revenue growth"), "$.items")).isEmpty();
     }
 
     @Test

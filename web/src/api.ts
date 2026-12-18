@@ -203,7 +203,10 @@ export type SearchHit = {
   documentId: string;
   filename: string;
   category: string | null;
+  /** Trecho com as palavras encontradas entre \u0002 e \u0003. */
   snippet: string;
+  /** "texto": contém as palavras buscadas; "significado": só o assunto é parecido. */
+  matchType: 'texto' | 'significado';
   score: number;
 };
 

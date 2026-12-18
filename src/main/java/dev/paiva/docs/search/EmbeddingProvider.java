@@ -19,4 +19,11 @@ public interface EmbeddingProvider {
     List<float[]> embedDocuments(List<String> texts);
 
     float[] embedQuery(String text);
+
+    /**
+     * Similaridade de cosseno mínima para um trecho aparecer só "pelo significado", sem
+     * conter as palavras buscadas. A escala muda de modelo para modelo, então cada um
+     * tem o seu corte. Pode ser ajustado com SEARCH_MIN_SIMILARITY.
+     */
+    double minSimilarity();
 }
