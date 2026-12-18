@@ -26,6 +26,28 @@ spring:
   flyway:
     enabled: true
 
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 500ms # Redis lento não pode travar o login
+
+app:
+  security:
+    # Chave HMAC para assinar os JWT. Obrigatória e com pelo menos 32 bytes
+    # (256 bits), em Base64. Sem ela a aplicação não sobe. Gere com:
+    #   openssl rand -base64 48
+    jwt-secret: ${JWT_SECRET:}
+    issuer: api-documentos-ia
+    access-token-ttl: 15m
+    refresh-token-ttl: 30d
+  rate-limit:
+    # Tentativas de login por IP numa janela (contra robôs varrendo contas).
+    login-per-ip: ${RATE_LIMIT_LOGIN_PER_IP:20}
+    # Falhas seguidas por conta numa janela (contra força bruta numa conta só).
+    login-failures-per-account: 5
+    window: 15m
+
 server:
   # Ao desligar, termina as requisições em andamento antes de sair.
   shutdown: graceful
@@ -48,4 +70,4 @@ management:
         # "pronto" só quando o banco responde: o balanceador não manda
         # tráfego para uma réplica que ainda não consegue atender.
         readiness:
-          include: readinessState,db
+          include: readinessState,db,redis

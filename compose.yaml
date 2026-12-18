@@ -1,5 +1,5 @@
 # Ambiente local. Cada etapa do roteiro acrescenta um serviço aqui
-# (Redis, RabbitMQ e o storage de arquivos chegam nas próximas etapas).
+# (RabbitMQ e o storage de arquivos chegam nas próximas etapas).
 services:
   postgres:
     image: pgvector/pgvector:pg17
@@ -17,16 +17,31 @@ services:
       timeout: 3s
       retries: 10
 
+  redis:
+    image: redis:8-alpine
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   api:
     build: .
     environment:
       DB_URL: jdbc:postgresql://postgres:5432/documentos
       DB_USER: ${DB_USER:-documentos}
       DB_PASSWORD: ${DB_PASSWORD:-documentos}
+      REDIS_HOST: redis
+      # Sem valor padrão de propósito: a API não sobe sem uma chave definida no .env.
+      JWT_SECRET: ${JWT_SECRET:?defina JWT_SECRET no arquivo .env}
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
       postgres:
+        condition: service_healthy
+      redis:
         condition: service_healthy
 
 volumes:
