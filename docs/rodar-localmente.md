@@ -205,8 +205,25 @@ A senha do banco foi gravada na primeira subida, e o `.env` mudou depois. Se nã
 É fim de linha do Windows (CRLF) num script Linux. O repositório já evita isso com `.gitattributes`. Se você clonou antes dessa correção, atualize e normalize o clone (descarta alterações locais não commitadas; o `.env` não é afetado):
 `git pull`, depois `git rm --cached -r .` e `git reset --hard`.
 
+**O Windows mostra "Vmmem" ou "Hyper-V Host Compute Service" usando muitos GB de RAM**
+É a máquina virtual do WSL 2, onde o Docker roda. Ela cresce com o uso (builds, cache de disco do Linux) e devolve memória ao Windows devagar. Três coisas resolvem:
+
+1. Cada container já tem um teto de memória no `compose.yaml` (somados, ~3,3 GB).
+2. Limite a VM inteira criando o arquivo `%UserProfile%\.wslconfig` (`notepad $env:USERPROFILE\.wslconfig`) com:
+   ```ini
+   [wsl2]
+   memory=6GB
+
+   [experimental]
+   autoMemoryReclaim=gradual
+   ```
+   O `autoMemoryReclaim` faz a VM devolver aos poucos a memória que não usa mais.
+3. Aplique fechando tudo e reiniciando o WSL: `docker compose down`, `wsl --shutdown`, e abra o Docker Desktop de novo.
+
+Para ver quanto cada container usa: `docker stats --no-stream`.
+
 **Containers reiniciando sem parar, ou o PC muito lento**
-Falta memória para o Docker. Aumente em **Settings > Resources** (passo 1) ou rode um worker só.
+Falta memória para o Docker. Aumente em **Settings > Resources** (passo 1) ou o `memory` do `.wslconfig`, ou rode um worker só.
 
 **O documento fica "Na fila" para sempre**
 Veja se o worker está de pé (`docker compose ps`) e o log dele (`docker compose logs worker`). No painel do RabbitMQ, a fila `documents.process` mostra se há mensagens paradas.

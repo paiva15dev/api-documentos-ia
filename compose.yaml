@@ -1,6 +1,10 @@
 # Ambiente local completo: docker compose up -d --build
 # Para ver o processamento em paralelo: docker compose up -d --scale worker=3
 #
+# Memória: cada serviço tem um teto (mem_limit). Sem teto, a JVM calcula o heap a
+# partir da memória da máquina inteira e o Docker Desktop vai engordando. Somados,
+# os tetos dão ~3,3 GB. Com N workers (--scale), some 1 GB por worker extra.
+#
 # Portas: o número da esquerda é a porta na SUA máquina e pode ser trocado no .env
 # (POSTGRES_HOST_PORT, WEB_HOST_PORT...) se já estiver em uso. O da direita é a porta
 # dentro do container e não muda: entre containers, tudo continua igual.
@@ -36,6 +40,7 @@ x-app-depends: &app-depends
 
 services:
   postgres:
+    mem_limit: 512m
     image: pgvector/pgvector:pg17
     environment:
       POSTGRES_DB: documentos
@@ -52,6 +57,7 @@ services:
       retries: 10
 
   redis:
+    mem_limit: 128m
     image: redis:8-alpine
     ports:
       - "127.0.0.1:${REDIS_HOST_PORT:-6379}:6379"
@@ -62,6 +68,7 @@ services:
       retries: 10
 
   rabbitmq:
+    mem_limit: 512m
     image: rabbitmq:4-management-alpine
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-documentos}
@@ -80,6 +87,7 @@ services:
   # Storage compatível com S3 para os PDFs. Em produção, troque por S3, R2 etc.
   # mudando só as variáveis S3_* da API.
   storage:
+    mem_limit: 256m
     image: chrislusf/seaweedfs:4.58
     command: server -s3 -dir=/data
     environment:
@@ -91,6 +99,7 @@ services:
       - storagedata:/data
 
   api:
+    mem_limit: 768m
     build: .
     environment:
       <<: *app-env
@@ -105,6 +114,7 @@ services:
   # Mesma imagem da API, só consumindo a fila. Escala separado: mais PDFs na fila,
   # mais workers, sem mexer na API.
   worker:
+    mem_limit: 1g
     build: .
     environment:
       <<: *app-env
@@ -118,6 +128,7 @@ services:
     depends_on: *app-depends
 
   web:
+    mem_limit: 64m
     build: ./web
     ports:
       - "127.0.0.1:${WEB_HOST_PORT:-3000}:8080" # abra http://localhost:3000

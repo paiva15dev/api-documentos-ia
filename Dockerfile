@@ -18,4 +18,6 @@ RUN useradd --system --uid 10001 app
 USER app
 COPY --from=build /app/target/api-documentos-ia-*.jar app.jar
 EXPOSE 8080
-ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "app.jar"]
+# Heap = 60% do limite de memória do container. O resto fica para o que roda fora do
+# heap: metaspace, threads, buffers de rede e o modelo de embeddings (ONNX, nativo).
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=60", "-jar", "app.jar"]
