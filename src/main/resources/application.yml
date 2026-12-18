@@ -100,7 +100,8 @@ app:
     max-tokens: 16000
     # ~2,5 milhões de caracteres (~700 mil tokens) cabem na janela de 1M tokens.
     max-text-chars: ${MAX_TEXT_CHARS:2500000}
-    timeout: 5m
+    # Tempo máximo esperando a IA responder. Se estourar, a fila tenta de novo.
+    timeout: ${AI_TIMEOUT:3m}
     gemini:
       model: ${GEMINI_MODEL:gemini-flash-latest}
       base-url: ${GEMINI_BASE_URL:https://generativelanguage.googleapis.com}

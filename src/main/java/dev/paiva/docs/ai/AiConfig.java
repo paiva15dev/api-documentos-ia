@@ -5,10 +5,11 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.web.client.RestClient;
 
 import com.anthropic.client.AnthropicClient;
 import com.anthropic.client.okhttp.AnthropicOkHttpClient;
+
+import dev.paiva.docs.common.HttpClients;
 
 /**
  * Escolhe o provedor por configuração (AI_PROVIDER). A chave nunca fica no código nem
@@ -40,8 +41,8 @@ class AiConfig {
     DocumentAnalyzer geminiAnalyzer(@Value("${app.ai.gemini.base-url}") String baseUrl,
             @Value("${app.ai.gemini.api-key:}") String apiKey,
             @Value("${app.ai.gemini.model}") String model,
-            @Value("${app.ai.gemini.thinking-level:}") String thinkingLevel) {
-        return new GeminiDocumentAnalyzer(RestClient.builder(), baseUrl, apiKey, model, thinkingLevel);
+            @Value("${app.ai.gemini.thinking-level:}") String thinkingLevel, AiProperties props) {
+        return new GeminiDocumentAnalyzer(HttpClients.withTimeouts(props.timeout()), baseUrl, apiKey, model, thinkingLevel);
     }
 
     @Bean
