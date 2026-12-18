@@ -18,6 +18,8 @@ API que recebe PDFs, processa cada um em segundo plano e devolve resumo, classif
 
 ## Como rodar
 
+**Passo a passo completo, com Windows, problemas comuns e modo de desenvolvimento: [docs/rodar-localmente.md](docs/rodar-localmente.md).** Resumo:
+
 Pré-requisitos: Docker e Java 21.
 
 ```bash

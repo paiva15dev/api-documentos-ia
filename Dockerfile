@@ -3,6 +3,9 @@ FROM eclipse-temurin:21-jdk AS build
 WORKDIR /app
 COPY .mvn .mvn
 COPY mvnw pom.xml ./
+# Proteção extra para clones no Windows: tira CR do fim das linhas e garante a
+# permissão de execução, que o Windows não guarda.
+RUN sed -i 's/\r$//' mvnw && chmod +x mvnw
 RUN ./mvnw -B -q dependency:go-offline
 COPY src src
 RUN ./mvnw -B -q package -DskipTests
