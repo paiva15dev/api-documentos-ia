@@ -1,5 +1,9 @@
 # Ambiente local completo: docker compose up -d --build
 # Para ver o processamento em paralelo: docker compose up -d --scale worker=3
+#
+# Portas: o número da esquerda é a porta na SUA máquina e pode ser trocado no .env
+# (POSTGRES_HOST_PORT, WEB_HOST_PORT...) se já estiver em uso. O da direita é a porta
+# dentro do container e não muda: entre containers, tudo continua igual.
 
 # Configuração comum à API e ao worker (mesma imagem, papéis diferentes).
 x-app-env: &app-env
@@ -38,7 +42,7 @@ services:
       POSTGRES_USER: ${DB_USER:-documentos}
       POSTGRES_PASSWORD: ${DB_PASSWORD:-documentos}
     ports:
-      - "127.0.0.1:5432:5432" # só acessível da sua máquina, não da rede
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432" # só acessível da sua máquina, não da rede
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -50,7 +54,7 @@ services:
   redis:
     image: redis:8-alpine
     ports:
-      - "127.0.0.1:6379:6379"
+      - "127.0.0.1:${REDIS_HOST_PORT:-6379}:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -63,8 +67,8 @@ services:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-documentos}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-documentos}
     ports:
-      - "127.0.0.1:5672:5672"
-      - "127.0.0.1:15672:15672" # painel: http://localhost:15672 (veja as filas enchendo e esvaziando)
+      - "127.0.0.1:${RABBITMQ_HOST_PORT:-5672}:5672"
+      - "127.0.0.1:${RABBITMQ_PANEL_HOST_PORT:-15672}:15672" # painel: http://localhost:15672 (veja as filas enchendo e esvaziando)
     volumes:
       - rabbitdata:/var/lib/rabbitmq
     healthcheck:
@@ -82,7 +86,7 @@ services:
       AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:-documentos}
       AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:-documentos-dev-secret}
     ports:
-      - "127.0.0.1:8333:8333" # só para rodar a API fora do Docker; nunca exposto na rede
+      - "127.0.0.1:${STORAGE_HOST_PORT:-8333}:8333" # só para rodar a API fora do Docker; nunca exposto na rede
     volumes:
       - storagedata:/data
 
@@ -95,7 +99,7 @@ services:
       # A API confia no X-Forwarded-For só porque está atrás do nginx (rede interna).
       FORWARD_HEADERS: native
     ports:
-      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:${API_HOST_PORT:-8080}:8080"
     depends_on: *app-depends
 
   # Mesma imagem da API, só consumindo a fila. Escala separado: mais PDFs na fila,
@@ -116,7 +120,7 @@ services:
   web:
     build: ./web
     ports:
-      - "127.0.0.1:3000:8080" # abra http://localhost:3000
+      - "127.0.0.1:${WEB_HOST_PORT:-3000}:8080" # abra http://localhost:3000
     depends_on:
       - api
 

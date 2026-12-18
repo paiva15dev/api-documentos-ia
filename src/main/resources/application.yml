@@ -5,7 +5,7 @@ spring:
   # Credenciais sempre por variável de ambiente. Os valores padrão abaixo
   # servem só para o Docker Compose local; em produção, nada de segredo aqui.
   datasource:
-    url: ${DB_URL:jdbc:postgresql://localhost:5432/documentos}
+    url: ${DB_URL:jdbc:postgresql://localhost:${POSTGRES_HOST_PORT:5432}/documentos}
     username: ${DB_USER:documentos}
     password: ${DB_PASSWORD:documentos}
     # Pool de conexões (HikariCP). Cada réplica da API abre no máximo
@@ -28,7 +28,7 @@ spring:
 
   rabbitmq:
     host: ${RABBITMQ_HOST:localhost}
-    port: ${RABBITMQ_PORT:5672}
+    port: ${RABBITMQ_PORT:${RABBITMQ_HOST_PORT:5672}}
     username: ${RABBITMQ_USER:documentos}
     password: ${RABBITMQ_PASSWORD:documentos}
     # O relay da outbox espera o RabbitMQ confirmar que gravou cada mensagem.
@@ -60,7 +60,7 @@ spring:
   data:
     redis:
       host: ${REDIS_HOST:localhost}
-      port: ${REDIS_PORT:6379}
+      port: ${REDIS_PORT:${REDIS_HOST_PORT:6379}}
       timeout: 500ms # Redis lento não pode travar o login
 
 app:
@@ -74,7 +74,7 @@ app:
     refresh-token-ttl: 30d
   storage:
     # Qualquer storage compatível com S3. Local: SeaweedFS do Compose.
-    endpoint: ${S3_ENDPOINT:http://localhost:8333}
+    endpoint: ${S3_ENDPOINT:http://localhost:${STORAGE_HOST_PORT:8333}}
     region: ${S3_REGION:us-east-1}
     bucket: ${S3_BUCKET:documentos}
     access-key: ${S3_ACCESS_KEY:documentos}
@@ -119,6 +119,8 @@ app:
     search-per-minute: ${RATE_LIMIT_SEARCH_PER_MINUTE:30}
 
 server:
+  # No Docker é sempre 8080 (dentro do container). Rodando pela IDE, segue o .env.
+  port: ${API_HOST_PORT:8080}
   # "native" só quando a API está atrás de um proxy confiável (o nginx do Compose).
   # Exposta direto na internet, confiar nesses cabeçalhos deixaria o cliente forjar o IP.
   forward-headers-strategy: ${FORWARD_HEADERS:none}

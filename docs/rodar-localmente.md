@@ -63,6 +63,8 @@ Abra o `.env` no editor (`notepad .env`) e:
 2. Troque as senhas `DB_PASSWORD`, `S3_SECRET_KEY` e `RABBITMQ_PASSWORD` por valores seus (só letras e números, para evitar problemas com caracteres especiais).
 3. Salve.
 
+No fim do `.env` ficam as **portas** que o projeto usa na sua máquina (`POSTGRES_HOST_PORT=5432`, `WEB_HOST_PORT=3000`...). Se alguma já estiver em uso por outro programa, troque por uma livre, por exemplo `POSTGRES_HOST_PORT=15432`. Se trocar `WEB_HOST_PORT` ou `API_HOST_PORT`, use a porta nova nos endereços deste guia.
+
 Deixe `AI_PROVIDER=fake` e `EMBEDDINGS_PROVIDER=local` por enquanto. Assim tudo funciona sem nenhuma chave paga. O passo 7 mostra como ligar o Claude e a Voyage.
 
 > **Importante:** a senha do banco é gravada na primeira vez que o Postgres sobe. Se você trocar `DB_PASSWORD` depois, veja "A API não conecta no banco" em Problemas comuns.
@@ -191,8 +193,10 @@ cd web; npm test
 
 ## Problemas comuns
 
-**`port is already allocated` ou `bind: address already in use`**
-Outro programa já usa a porta (comum: um Postgres instalado no Windows na 5432). Pare esse programa, ou troque a porta da esquerda no `compose.yaml`. Por exemplo, `"127.0.0.1:5433:5432"`. Para descobrir quem usa a porta: `netstat -ano | findstr :5432`.
+**`ports are not available`, `port is already allocated`, `address already in use` ou `forbidden by its access permissions`**
+A porta já está em uso por outro programa (comum: um Postgres instalado no Windows na 5432), ou o Windows reservou essa faixa de portas (acontece com Hyper-V e WSL). Troque a porta no `.env`, por exemplo `POSTGRES_HOST_PORT=15432`, e rode `docker compose up -d` de novo. Não precisa recompilar.
+
+Para ver quem usa a porta: `netstat -ano | findstr :5432`. Para ver as faixas reservadas pelo Windows: `netsh interface ipv4 show excludedportrange protocol=tcp`.
 
 **A API não sobe e o log fala em `JWT_SECRET`**
 Veja com `docker compose logs api`. A chave está vazia ou curta demais. Gere de novo (passo 3) e confira que ficou numa linha só, sem espaços. Depois rode `docker compose up -d`.
