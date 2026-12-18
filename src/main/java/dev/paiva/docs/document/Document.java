@@ -1,6 +1,7 @@
 package dev.paiva.docs.document;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 import jakarta.persistence.Column;
@@ -45,6 +46,16 @@ public class Document {
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
+
+    private String summary;
+
+    private String category;
+
+    @Column(nullable = false)
+    private String[] tags = new String[0];
+
+    @Column(name = "ai_model")
+    private String aiModel;
 
     protected Document() {
     }
@@ -102,6 +113,22 @@ public class Document {
 
     public int getAttempts() {
         return attempts;
+    }
+
+    public String getSummary() {
+        return summary;
+    }
+
+    public String getCategory() {
+        return category;
+    }
+
+    public List<String> getTags() {
+        return tags == null ? List.of() : List.of(tags);
+    }
+
+    public String getAiModel() {
+        return aiModel;
     }
 
     public Instant getProcessedAt() {

@@ -13,6 +13,9 @@ import java.util.UUID;
 
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
+import org.apache.pdfbox.pdmodel.PDPageContentStream;
+import org.apache.pdfbox.pdmodel.font.PDType1Font;
+import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
 import org.apache.pdfbox.pdmodel.encryption.AccessPermission;
 import org.apache.pdfbox.pdmodel.encryption.StandardProtectionPolicy;
 import org.junit.jupiter.api.BeforeEach;
@@ -65,6 +68,31 @@ class ProcessingTest extends IntegrationTest {
         Integer pendentes = jdbc.queryForObject(
                 "select count(*) from outbox where sent_at is null and payload->>'documentId' = ?", Integer.class, id);
         assertThat(pendentes).isZero();
+    }
+
+    @Test
+    void pdfComTextoRecebeResumoCategoriaETags() throws Exception {
+        String id = upload(pdfWithText("Contrato de prestação de serviços",
+                "A contratante paga mensalmente pelos serviços de manutenção.",
+                "Os serviços de manutenção incluem visitas mensais."));
+
+        Map<String, Object> doc = awaitFinalStatus(id);
+        assertThat(doc.get("status")).isEqualTo("done");
+        assertThat((String) doc.get("summary")).startsWith("Contrato de prestação de serviços");
+        assertThat(doc.get("category")).isEqualTo("contrato");
+        assertThat(doc.get("tags")).asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.LIST)
+                .contains("serviços", "manutenção");
+        assertThat(doc.get("aiModel")).isEqualTo("fake");
+    }
+
+    @Test
+    void pdfSemTextoEhTratadoComoEscaneado() throws Exception {
+        String id = upload(pdfWithPages(1, null));
+
+        Map<String, Object> doc = awaitFinalStatus(id);
+        assertThat(doc.get("status")).isEqualTo("done");
+        assertThat(doc.get("tags")).asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.LIST)
+                .containsExactly("escaneado");
     }
 
     @Test
@@ -141,6 +169,27 @@ class ProcessingTest extends IntegrationTest {
 
     int attempts(String id) {
         return jdbc.queryForObject("select attempts from documents where id = ?::uuid", Integer.class, id);
+    }
+
+    static byte[] pdfWithText(String... lines) throws Exception {
+        try (PDDocument pdf = new PDDocument(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            var page = new PDPage();
+            pdf.addPage(page);
+            var font = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
+            try (var cs = new PDPageContentStream(pdf, page)) {
+                cs.beginText();
+                cs.setFont(font, 12);
+                cs.newLineAtOffset(50, 700);
+                for (String line : lines) {
+                    cs.showText(line);
+                    cs.newLineAtOffset(0, -16);
+                }
+                cs.endText();
+            }
+            pdf.getDocumentInformation().setTitle(UUID.randomUUID().toString());
+            pdf.save(out);
+            return out.toByteArray();
+        }
     }
 
     static byte[] pdfWithPages(int pages, String password) throws Exception {

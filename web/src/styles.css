@@ -128,3 +128,11 @@ button.danger { color: var(--error); }
 .badge.processing { color: var(--accent); border-color: var(--accent); }
 .badge.done { color: var(--ok); border-color: var(--ok); }
 .badge.failed { color: var(--error); border-color: var(--error); }
+
+.docs tr.has-summary td { border-bottom: 0; padding-bottom: 4px; }
+.docs .summary-row td { padding-top: 0; }
+.summary { margin: 0 0 6px; color: var(--text, inherit); line-height: 1.45; max-width: 80ch; white-space: pre-line; }
+.category { font-size: 0.8rem; font-weight: 500; }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.tag { font-size: 0.75rem; padding: 1px 8px; border-radius: 999px; background: var(--border); color: var(--muted); }
+.tags .hint { margin-left: auto; }

@@ -8,7 +8,12 @@ import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
+import dev.paiva.docs.ai.AiProperties;
+import dev.paiva.docs.ai.AnalysisInput;
+import dev.paiva.docs.ai.AnalysisRejectedException;
+import dev.paiva.docs.ai.DocumentAnalyzer;
 import dev.paiva.docs.document.PdfInspector.InvalidPdfException;
+import dev.paiva.docs.document.PdfInspector.PdfContent;
 import dev.paiva.docs.queue.DocumentJob;
 import dev.paiva.docs.queue.QueueNames;
 import dev.paiva.docs.storage.ObjectStorage;
@@ -22,8 +27,8 @@ import dev.paiva.docs.storage.ObjectStorage;
  * mensagens que outro, livre, poderia pegar.
  *
  * Erros:
- * - PDF inválido (corrompido, com senha): marca "failed" e confirma a mensagem. Tentar
- *   de novo não muda nada.
+ * - PDF inválido (corrompido, com senha) ou análise recusada pela IA: marca "failed" e
+ *   confirma a mensagem. Tentar de novo não muda nada.
  * - Qualquer outro erro (storage fora do ar, banco lento): a exceção sobe, o Spring
  *   tenta de novo com espera crescente e, se todas falharem, a mensagem vai para a
  *   dead letter queue, onde deadLetter() marca o documento como "failed".
@@ -38,12 +43,17 @@ class DocumentWorker {
     private final OwnerScope scope;
     private final ObjectStorage storage;
     private final PdfInspector inspector;
+    private final DocumentAnalyzer analyzer;
+    private final int maxTextChars;
 
-    DocumentWorker(DocumentRepository documents, OwnerScope scope, ObjectStorage storage, PdfInspector inspector) {
+    DocumentWorker(DocumentRepository documents, OwnerScope scope, ObjectStorage storage, PdfInspector inspector,
+            DocumentAnalyzer analyzer, AiProperties ai) {
         this.documents = documents;
         this.scope = scope;
         this.storage = storage;
         this.inspector = inspector;
+        this.analyzer = analyzer;
+        this.maxTextChars = ai.maxTextChars();
     }
 
     @RabbitListener(queues = QueueNames.PROCESS)
@@ -54,22 +64,42 @@ class DocumentWorker {
         // Idempotência: só segue quem conseguir mudar o status para "processing".
         // Mensagem repetida de um documento já pronto, ou de um documento apagado,
         // é confirmada e ignorada.
-        String key = scope.run(owner, () -> documents.claim(id, owner) == 1
-                ? documents.findByIdAndOwnerId(id, owner).map(Document::getStorageKey).orElse(null)
+        Document doc = scope.run(owner, () -> documents.claim(id, owner) == 1
+                ? documents.findByIdAndOwnerId(id, owner).orElse(null)
                 : null);
-        if (key == null) {
+        if (doc == null) {
             log.info("Documento {} já processado ou apagado; ignorando mensagem", id);
             return;
         }
+        String key = doc.getStorageKey();
+        String filename = doc.getFilename();
 
+        // Repare: a chamada à IA (lenta, segundos) fica FORA de qualquer transação. Segurar
+        // uma conexão do pool durante a chamada esgotaria o pool com poucos workers.
         try {
-            int pages = inspector.countPages(storage.get(key));
-            scope.run(owner, () -> documents.markDone(id, owner, pages, Instant.now()));
-            log.info("Documento {} processado: {} páginas", id, pages);
-        } catch (InvalidPdfException e) {
+            var pdf = inspector.read(storage.get(key));
+            var analysis = analyzer.analyze(toInput(filename, pdf));
+            scope.run(owner, () -> documents.markDone(id, owner, pdf.pages(), analysis.summary(),
+                    analysis.category().name(), analysis.tags().toArray(String[]::new), analysis.model(),
+                    Instant.now()));
+            log.info("Documento {} processado: {} páginas, categoria {}", id, pdf.pages(), analysis.category());
+        } catch (InvalidPdfException | AnalysisRejectedException e) {
             scope.run(owner, () -> documents.markFailed(id, owner, e.getMessage(), Instant.now()));
             log.info("Documento {} recusado: {}", id, e.getMessage());
         }
+    }
+
+    private AnalysisInput toInput(String filename, PdfContent pdf) {
+        if (pdf.scanned()) {
+            return new AnalysisInput.Pdf(filename, pdf.bytes());
+        }
+        // Não cortamos o texto em silêncio: um resumo de "metade do documento" pareceria
+        // completo para o usuário. Grande demais vira erro explícito.
+        if (pdf.text().length() > maxTextChars) {
+            throw new InvalidPdfException("O documento tem texto demais para análise (limite de "
+                    + maxTextChars + " caracteres)");
+        }
+        return new AnalysisInput.Text(filename, pdf.text());
     }
 
     @RabbitListener(queues = QueueNames.PROCESS_DLQ)

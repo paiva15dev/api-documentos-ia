@@ -131,6 +131,10 @@ export type DocumentItem = {
   status: DocumentStatus;
   error: string | null;
   pages: number | null;
+  summary: string | null;
+  category: string | null;
+  tags: string[];
+  aiModel: string | null;
   createdAt: string;
   processedAt: string | null;
 };

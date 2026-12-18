@@ -10,10 +10,11 @@ import java.nio.file.StandardCopyOption;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.encryption.InvalidPasswordException;
+import org.apache.pdfbox.text.PDFTextStripper;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
-/** Abre o PDF de forma defensiva. Nas próximas etapas, também extrai o texto. */
+/** Abre o PDF de forma defensiva, conta as páginas e extrai o texto. */
 @Component
 class PdfInspector {
 
@@ -24,13 +25,25 @@ class PdfInspector {
         }
     }
 
+    /**
+     * Resultado da leitura.
+     *
+     * @param scanned true quando o PDF quase não tem texto (provavelmente páginas
+     *                escaneadas). Nesse caso bytes traz o arquivo, para a IA ler as imagens.
+     */
+    record PdfContent(int pages, String text, boolean scanned, byte[] bytes) {
+    }
+
+    /** Abaixo disso, por página, consideramos que o PDF é escaneado. */
+    private static final int MIN_CHARS_PER_PAGE = 20;
+
     private final int maxPages;
 
     PdfInspector(@Value("${app.documents.max-pages:300}") int maxPages) {
         this.maxPages = maxPages;
     }
 
-    int countPages(InputStream content) {
+    PdfContent read(InputStream content) {
         Path tmp = null;
         try {
             // Copia para um arquivo temporário: o PDFBox lê dali sob demanda em vez de
@@ -50,7 +63,12 @@ class PdfInspector {
                 if (pages > maxPages) {
                     throw new InvalidPdfException("O PDF tem mais de " + maxPages + " páginas");
                 }
-                return pages;
+                var text = new PDFTextStripper().getText(pdf).strip();
+                long visible = text.codePoints().filter(c -> !Character.isWhitespace(c)).count();
+                if (visible < (long) MIN_CHARS_PER_PAGE * pages) {
+                    return new PdfContent(pages, text, true, Files.readAllBytes(tmp));
+                }
+                return new PdfContent(pages, text, false, null);
             } catch (InvalidPasswordException e) {
                 throw new InvalidPdfException("O PDF está protegido por senha");
             } catch (IOException e) {

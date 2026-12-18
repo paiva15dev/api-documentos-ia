@@ -56,10 +56,12 @@ interface DocumentRepository extends JpaRepository<Document, UUID> {
 
     @Modifying
     @Query("""
-            update Document d set d.status = 'done', d.pages = ?3, d.error = null, d.processedAt = ?4
+            update Document d set d.status = 'done', d.pages = ?3, d.error = null, d.processedAt = ?8,
+                d.summary = ?4, d.category = ?5, d.tags = ?6, d.aiModel = ?7
             where d.id = ?1 and d.ownerId = ?2 and d.status = 'processing'
             """)
-    int markDone(UUID id, UUID ownerId, int pages, Instant now);
+    int markDone(UUID id, UUID ownerId, int pages, String summary, String category, String[] tags, String aiModel,
+            Instant now);
 
     @Modifying
     @Query("""

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState, type DragEvent } from 'react';
 
 import * as api from '../api';
 
@@ -7,6 +7,19 @@ const STATUS_LABEL: Record<api.DocumentStatus, string> = {
   processing: 'Processando',
   done: 'Pronto',
   failed: 'Falhou',
+};
+
+const CATEGORY_LABEL: Record<string, string> = {
+  contrato: 'Contrato',
+  nota_fiscal: 'Nota fiscal',
+  curriculo: 'Currículo',
+  relatorio: 'Relatório',
+  artigo: 'Artigo',
+  juridico: 'Jurídico',
+  financeiro: 'Financeiro',
+  documento_pessoal: 'Documento pessoal',
+  manual: 'Manual',
+  outro: 'Outro',
 };
 
 function formatSize(bytes: number) {
@@ -155,6 +168,7 @@ export default function Documents() {
               <th>Arquivo</th>
               <th>Tamanho</th>
               <th>Páginas</th>
+              <th>Categoria</th>
               <th>Status</th>
               <th>Enviado em</th>
               <th aria-label="Ações" />
@@ -162,10 +176,12 @@ export default function Documents() {
           </thead>
           <tbody>
             {items.map((d) => (
-              <tr key={d.id}>
+              <Fragment key={d.id}>
+              <tr className={d.summary ? 'has-summary' : undefined}>
                 <td className="filename" title={d.filename}>{d.filename}</td>
                 <td>{formatSize(d.sizeBytes)}</td>
                 <td>{d.pages ?? '–'}</td>
+                <td>{d.category ? <span className="category">{CATEGORY_LABEL[d.category] ?? d.category}</span> : '–'}</td>
                 <td>
                   <span className={`badge ${d.status}`} title={d.error ?? undefined}>{STATUS_LABEL[d.status]}</span>
                   {d.status === 'failed' && d.error && <span className="hint block">{d.error}</span>}
@@ -176,6 +192,22 @@ export default function Documents() {
                   <button className="secondary danger" onClick={() => remove(d)}>Apagar</button>
                 </td>
               </tr>
+              {d.summary && (
+                <tr className="summary-row">
+                  {/* Texto gerado por IA a partir do arquivo do usuário: entra como texto
+                      puro (o React escapa), nunca como HTML. */}
+                  <td colSpan={7}>
+                    <p className="summary">{d.summary}</p>
+                    <div className="tags">
+                      {d.tags.map((t) => (
+                        <span key={t} className="tag">#{t}</span>
+                      ))}
+                      {d.aiModel && <span className="hint">gerado por {d.aiModel}</span>}
+                    </div>
+                  </td>
+                </tr>
+              )}
+              </Fragment>
             ))}
           </tbody>
         </table>

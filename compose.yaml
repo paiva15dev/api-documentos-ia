@@ -104,6 +104,10 @@ services:
       WORKER_ENABLED: "true"
       OUTBOX_RELAY_ENABLED: "false"
       WORKER_CONCURRENCY: 2
+      # Só o worker fala com a IA, então só ele recebe a chave (menor privilégio).
+      AI_PROVIDER: ${AI_PROVIDER:-fake}
+      AI_MODEL: ${AI_MODEL:-claude-opus-5-5}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     depends_on: *app-depends
 
   web:

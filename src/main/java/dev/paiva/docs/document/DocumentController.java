@@ -40,10 +40,12 @@ class DocumentController {
     }
 
     record DocumentResponse(UUID id, String filename, long sizeBytes, String status, String error, Integer pages,
-            Instant createdAt, Instant processedAt) {
+            String summary, String category, List<String> tags, String aiModel, Instant createdAt,
+            Instant processedAt) {
         static DocumentResponse of(Document d) {
             return new DocumentResponse(d.getId(), d.getFilename(), d.getSizeBytes(), d.getStatus(), d.getError(),
-                    d.getPages(), d.getCreatedAt(), d.getProcessedAt());
+                    d.getPages(), d.getSummary(), d.getCategory(), d.getTags(), d.getAiModel(), d.getCreatedAt(),
+                    d.getProcessedAt());
         }
     }
 

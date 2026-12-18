@@ -81,6 +81,13 @@
             <version>3.0.8</version>
         </dependency>
 
+        <!-- IA: SDK oficial da Anthropic (Claude) -->
+        <dependency>
+            <groupId>com.anthropic</groupId>
+            <artifactId>anthropic-java</artifactId>
+            <version>3.24.0</version>
+        </dependency>
+
         <!-- Health checks (/health/liveness e /health/readiness) e métricas -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

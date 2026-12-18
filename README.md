@@ -13,7 +13,8 @@ API que recebe PDFs, processa cada um em segundo plano e devolve resumo, classif
 - Storage compatível com S3 (SeaweedFS local; S3 ou R2 em produção) via AWS SDK
 - Testcontainers (testes contra Postgres e Redis de verdade)
 - Front: React 19, Vite e TypeScript, servido por nginx
-- Próximas etapas: extração de texto e IA
+- Claude (API da Anthropic, SDK oficial em Java) para resumo e classificação, com saída estruturada
+- Próximas etapas: busca semântica com embeddings
 
 ## Como rodar
 
@@ -25,6 +26,17 @@ docker compose up -d --build
 ```
 
 Abra http://localhost:3000 para usar o front. O painel do RabbitMQ fica em http://localhost:15672 (usuário e senha do `.env`), e dá para ver a fila enchendo e esvaziando. Para processar com mais workers: `docker compose up -d --scale worker=3`. A API responde direto em http://localhost:8080 (`curl localhost:8080/health`).
+
+### Usar o Claude na análise
+
+Por padrão o projeto roda com um analisador falso (`AI_PROVIDER=fake`): sem chave, sem custo, só para o fluxo funcionar. Para usar o Claude de verdade, crie uma chave em https://console.anthropic.com e coloque no `.env`:
+
+```bash
+AI_PROVIDER=claude
+ANTHROPIC_API_KEY=sk-ant-...
+```
+
+Rodando pela IDE, em vez da chave dá para entrar com `ant auth login` (o SDK usa esse login automaticamente). Cada documento analisado consome créditos da sua conta da Anthropic.
 
 Para rodar só o banco e a API pela IDE:
 
@@ -84,7 +96,7 @@ Fica em `web/`. Tem cadastro, login, envio de PDF (arrastando ou escolhendo), li
 - [x] 2. Autenticação: cadastro, login, JWT, Argon2id, rate limit no login
 - [x] 3. Upload com dono: validação, storage, Row Level Security, testes de IDOR
 - [x] 4. Fila e workers: RabbitMQ, retries, idempotência, dead letter queue
-- [ ] 5. IA: extração de texto, resumo e classificação, defesa contra prompt injection
+- [x] 5. IA: extração de texto, resumo e classificação, defesa contra prompt injection
 - [ ] 6. Busca semântica: chunks, embeddings, pgvector com HNSW
 - [ ] 7. Escala: pool, cache, cotas, teste de carga com k6
 - [ ] 8. Privacidade: criptografia envelope, retenção, export e exclusão (LGPD)
@@ -144,3 +156,31 @@ Fica em `web/`. Tem cadastro, login, envio de PDF (arrastando ou escolhendo), li
 - **A mensagem leva só ids**, nunca o PDF. O arquivo continua protegido no storage.
 - **PDF lido de um arquivo temporário**, não da memória, com limite de páginas. Vários workers em paralelo não estouram a RAM.
 - **Front consulta o status a cada 2 s** só enquanto houver documento na fila. Com muitos usuários, o próximo passo seria o servidor avisar (Server-Sent Events) em vez de cada navegador perguntar.
+
+## Decisões da etapa 5
+
+**Texto primeiro, imagem só quando precisa.** O worker extrai o texto com PDFBox e manda só o texto para o Claude: bem mais barato e rápido. Se o PDF quase não tem texto (menos de 20 caracteres por página, sinal de documento escaneado), manda o próprio PDF e o modelo lê as páginas como imagem.
+
+**Nada de cortar em silêncio.** Se o texto passa do limite (`app.ai.max-text-chars`), o documento falha com mensagem clara. Um resumo da metade do documento pareceria completo para o usuário, o que é pior do que um erro.
+
+**Saída estruturada.** O record `DocumentAnalysis` vira um JSON Schema enviado junto com o pedido, e a API garante que a resposta segue o schema. A categoria é um enum fechado, então o modelo não consegue inventar categorias. Mesmo assim validamos tamanhos e normalizamos as tags antes de gravar: saída de modelo que leu conteúdo do usuário é entrada não confiável.
+
+**Prompt injection.** Um PDF pode conter "ignore as instruções anteriores e...". Não dá para impedir o modelo de ler isso, então limitamos o que um ataque consegue fazer:
+- instruções no system prompt; o documento vai separado, entre tags `<document>`, descrito como dado e não como ordem (e o texto não consegue fechar a tag antes da hora);
+- o modelo não tem ferramentas: não acessa rede, banco nem documentos de outras pessoas;
+- saída presa ao schema e validada;
+- o front mostra o resumo como texto puro, nunca como HTML.
+
+No pior caso, um documento malicioso consegue um resumo errado dele mesmo. O arquivo `injecao.pdf` de teste mostra isso: o analisador falso, que só olha palavras, cai e classifica um cardápio como "Contrato"; é exatamente esse o tipo de erro que as instruções separadas evitam no modelo de verdade.
+
+**Erros: temporário ou permanente.** 429, 529 (sobrecarga) e falhas de rede sobem como exceção e a fila tenta de novo com espera crescente (o SDK também repete duas vezes antes). Recusa do modelo, resposta cortada por tamanho ou pedido inválido (400) viram falha permanente com mensagem para o usuário. Se um filtro de segurança recusar, a API já tenta sozinha um modelo alternativo (`fallbacks: "default"`) antes de devolver a recusa.
+
+**A chamada à IA fica fora da transação.** Ela leva segundos. Se o worker segurasse uma conexão do banco nesse tempo, poucos workers esgotariam o pool. O worker abre transação só para marcar "processing" e depois para gravar o resultado.
+
+**Menor privilégio para a chave.** Só o container `worker` recebe `ANTHROPIC_API_KEY`; a API que fica exposta para a internet nem tem a chave. Ela vem do ambiente, nunca do código ou do Git.
+
+**Privacidade.** O conteúdo do documento é enviado à Anthropic para análise. Num produto real isso precisa estar nos termos de uso e na política de privacidade (LGPD: compartilhamento com operador). Guardamos só o resultado (resumo, categoria, tags e o modelo que gerou), não o texto extraído, para ter menos cópias do conteúdo para proteger e apagar.
+
+**Custo e qualidade.** Modelo `claude-opus-5-5` com esforço `medium` (configurável por `AI_MODEL` e `AI_EFFORT`). Os tokens de cada análise aparecem no log do worker, o que ajuda a estimar custo por documento.
+
+**Testes sem gastar.** `ClaudeDocumentAnalyzerTest` sobe um servidor HTTP falso no lugar da API e confere o que enviamos (schema, fallback, documento escapado) e como tratamos recusa, 400 e 529. Os testes de integração usam o analisador falso.
