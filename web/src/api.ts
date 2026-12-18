@@ -44,7 +44,15 @@ async function parseError(res: Response): Promise<ApiError> {
     // corpo vazio ou não JSON: fica a mensagem genérica
   }
   if (res.status === 400 && message === 'Invalid request content.') message = 'Confira os campos preenchidos.';
-  if (res.status === 429) message = 'Muitas tentativas. Espere alguns minutos e tente de novo.';
+  if (res.status === 429) {
+    // A API diz em Retry-After quantos segundos faltam para liberar.
+    const seconds = Number(res.headers.get('Retry-After'));
+    const minutes = Math.ceil(seconds / 60);
+    message =
+      seconds > 0
+        ? `Muitas tentativas. Tente de novo em ${minutes <= 1 ? '1 minuto' : `${minutes} minutos`}.`
+        : 'Muitas tentativas. Espere alguns minutos e tente de novo.';
+  }
   return new ApiError(res.status, message);
 }
 
