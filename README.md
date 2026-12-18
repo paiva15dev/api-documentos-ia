@@ -9,9 +9,10 @@ API que recebe PDFs, processa cada um em segundo plano e devolve resumo, classif
 - Flyway (migrations) e HikariCP (pool de conexões)
 - Spring Security com JWT e senhas em Argon2id
 - Redis (rate limit; depois, cache)
+- Storage compatível com S3 (SeaweedFS local; S3 ou R2 em produção) via AWS SDK
 - Testcontainers (testes contra Postgres e Redis de verdade)
 - Front: React 19, Vite e TypeScript, servido por nginx
-- Próximas etapas: RabbitMQ, storage S3/MinIO
+- Próximas etapas: RabbitMQ, extração de texto e IA
 
 ## Como rodar
 
@@ -27,7 +28,7 @@ Abra http://localhost:3000 para usar o front. A API responde direto em http://lo
 Para rodar só o banco e a API pela IDE:
 
 ```bash
-docker compose up -d postgres redis
+docker compose up -d postgres redis storage
 export JWT_SECRET=$(openssl rand -base64 48)
 ./mvnw spring-boot:run
 ```
@@ -56,13 +57,18 @@ cd web && npm test
 | `POST /v1/auth/refresh` | Usa o cookie para emitir um access token novo e troca o cookie (o antigo deixa de valer) |
 | `POST /v1/auth/logout` | Revoga o refresh token e apaga o cookie |
 | `GET /v1/me` | Dados da conta logada (precisa de `Authorization: Bearer <token>`) |
+| `POST /v1/documents` | Envia um PDF (multipart, campo `file`, até 20 MB). `201` se novo, `200` se você já tinha enviado o mesmo arquivo |
+| `GET /v1/documents?cursor=&limit=` | Lista os seus documentos, do mais novo ao mais antigo, paginado por cursor |
+| `GET /v1/documents/{id}` | Metadados e status de um documento seu |
+| `GET /v1/documents/{id}/file` | Baixa o PDF original |
+| `DELETE /v1/documents/{id}` | Apaga o registro e o arquivo |
 | `GET /health` | A API está de pé |
 | `GET /health/liveness` | O processo está vivo (o orquestrador reinicia se falhar) |
 | `GET /health/readiness` | A réplica pode receber tráfego (inclui o banco) |
 
 ## Front-end
 
-Fica em `web/`. Tem cadastro, login e o painel do usuário; upload, lista e busca entram junto com as etapas da API.
+Fica em `web/`. Tem cadastro, login, envio de PDF (arrastando ou escolhendo), lista com status, download e exclusão. A busca entra junto com a etapa de busca semântica.
 
 - **Tokens fora do alcance de scripts**: o access token fica só na memória e o refresh token num cookie `HttpOnly`, `Secure`, `SameSite=Strict`. Nada vai para o `localStorage`, que qualquer script injetado (XSS) conseguiria ler.
 - **Sessão sobrevive ao recarregar**: ao abrir a página, o front chama `/v1/auth/refresh` e o cookie devolve um access token novo.
@@ -75,7 +81,7 @@ Fica em `web/`. Tem cadastro, login e o painel do usuário; upload, lista e busc
 
 - [x] 1. Base: Spring Boot, Docker Compose, CI, migrations e health checks
 - [x] 2. Autenticação: cadastro, login, JWT, Argon2id, rate limit no login
-- [ ] 3. Upload com dono: validação, storage, Row Level Security, testes de IDOR
+- [x] 3. Upload com dono: validação, storage, Row Level Security, testes de IDOR
 - [ ] 4. Fila e workers: RabbitMQ, retries, idempotência, dead letter queue
 - [ ] 5. IA: extração de texto, resumo e classificação, defesa contra prompt injection
 - [ ] 6. Busca semântica: chunks, embeddings, pgvector com HNSW
@@ -105,3 +111,21 @@ Fica em `web/`. Tem cadastro, login e o painel do usuário; upload, lista e busc
 - **Limite de tamanho em todos os campos**, inclusive senha, para ninguém fazer o servidor calcular o hash de 10 MB de texto.
 - **Negar por padrão**: toda rota exige token, exceto as que foram liberadas explicitamente.
 - **Cadastro responde `409` para e-mail repetido**. Isso revela que o e-mail existe; a alternativa mais segura é confirmar por e-mail, que fica para quando houver envio de e-mails.
+
+## Decisões da etapa 3
+
+- **Duas camadas contra IDOR** (trocar o id na URL para ver o documento de outra pessoa):
+  1. Na aplicação, toda consulta filtra pelo dono, que vem sempre do token, nunca da URL.
+  2. No banco, Row Level Security. Em cada transação a API assume o papel restrito `documentos_app` e grava o id do usuário em `app.user_id`. Mesmo uma query que esqueça o `WHERE owner_id`, ou um `INSERT` em nome de outro usuário, é barrada pelo Postgres. Há testes que simulam exatamente esse bug.
+- **`SET LOCAL`, não `SET`**: com pool de conexões, um `SET` comum ficaria grudado na conexão, e a próxima requisição herdaria o usuário anterior. O `LOCAL` some no fim da transação.
+- **`404` para documento de outra pessoa**, igual a um id que não existe. Um `403` confirmaria que o documento existe.
+- **Tipo verificado pelo conteúdo**: os primeiros bytes precisam ser `%PDF-`. Nome e `Content-Type` vêm do cliente e podem mentir.
+- **Limite de tamanho em três lugares**: nginx (25 MB), servidor de aplicação (20 MB) e o próprio serviço. Se uma camada for mal configurada, as outras seguram.
+- **Upload grava em disco temporário** acima de 1 MB, em vez de manter 20 MB na memória por upload simultâneo.
+- **Nada de rede lenta com transação aberta**: o envio para o storage acontece entre transações curtas, para não prender conexões do pool durante segundos.
+- **Compensação em vez de transação distribuída**: banco e storage não compartilham transação. Se o banco falha depois do upload, o arquivo é apagado. Ao excluir, o banco vai primeiro, e um arquivo que sobrar no storage é só lixo a limpar, nunca um registro apontando para o nada.
+- **Nome original é só metadado**: no storage o arquivo se chama `documents/<uuid>.pdf`, então um nome como `../../etc/passwd` não vira caminho.
+- **Deduplicação por SHA-256 por usuário**: reenviar o mesmo arquivo devolve o documento existente, sem gastar storage nem (depois) processamento de IA. Usuários diferentes nunca compartilham documento.
+- **Paginação por cursor** `(created_at, id)` com índice: a página 1.000 custa o mesmo que a primeira, ao contrário de `OFFSET`.
+- **Download passa pela API** com `Content-Disposition: attachment`, para o navegador baixar em vez de abrir o arquivo dentro do site. Em escala maior, troca-se por URLs assinadas do storage, válidas por poucos minutos.
+- **SeaweedFS no lugar do MinIO**: o MinIO deixou de publicar imagens Docker abertas. Como o código fala S3, trocar de storage é só mudar as variáveis `S3_*`.

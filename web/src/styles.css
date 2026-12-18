@@ -107,3 +107,24 @@ a { color: var(--accent); }
 .grid dt { color: var(--muted); }
 .grid dd { margin: 0; }
 .auth > h1 + .card { margin-top: 20px; }
+
+.page { max-width: 900px; }
+.dropzone.active { border-color: var(--accent); background: var(--bg); }
+.block { display: block; margin-top: 4px; }
+button.link { background: none; color: var(--accent); padding: 0; font-weight: 600; text-decoration: underline; }
+button.link:hover:not(:disabled) { background: none; color: var(--accent-hover); }
+button.danger { color: var(--error); }
+
+.docs { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.docs th { text-align: left; font-weight: 500; color: var(--muted); padding: 8px; border-bottom: 1px solid var(--border); }
+.docs td { padding: 10px 8px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.docs tr:last-child td { border-bottom: 0; }
+.docs .filename { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.docs .actions { text-align: right; white-space: nowrap; }
+.docs .actions button + button { margin-left: 6px; }
+
+.badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.78rem; font-weight: 600; border: 1px solid var(--border); }
+.badge.pending { color: var(--muted); }
+.badge.processing { color: var(--accent); border-color: var(--accent); }
+.badge.done { color: var(--ok); border-color: var(--ok); }
+.badge.failed { color: var(--error); border-color: var(--error); }

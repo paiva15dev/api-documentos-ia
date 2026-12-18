@@ -26,6 +26,14 @@ spring:
   flyway:
     enabled: true
 
+  # Uploads: o Spring grava o arquivo em disco temporário em vez de segurar
+  # 20 MB na memória para cada upload simultâneo.
+  servlet:
+    multipart:
+      max-file-size: 20MB
+      max-request-size: 21MB
+      file-size-threshold: 1MB
+
   data:
     redis:
       host: ${REDIS_HOST:localhost}
@@ -41,6 +49,15 @@ app:
     issuer: api-documentos-ia
     access-token-ttl: 15m
     refresh-token-ttl: 30d
+  storage:
+    # Qualquer storage compatível com S3. Local: SeaweedFS do Compose.
+    endpoint: ${S3_ENDPOINT:http://localhost:8333}
+    region: ${S3_REGION:us-east-1}
+    bucket: ${S3_BUCKET:documentos}
+    access-key: ${S3_ACCESS_KEY:documentos}
+    secret-key: ${S3_SECRET_KEY:documentos-dev-secret}
+  documents:
+    max-size: 20MB
   rate-limit:
     # Tentativas de login por IP numa janela (contra robôs varrendo contas).
     login-per-ip: ${RATE_LIMIT_LOGIN_PER_IP:20}

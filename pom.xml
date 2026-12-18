@@ -54,6 +54,20 @@
             <artifactId>spring-boot-starter-data-redis</artifactId>
         </dependency>
 
+        <!-- Storage de arquivos: cliente S3 (funciona com AWS S3, Cloudflare R2, SeaweedFS...) -->
+        <dependency>
+            <groupId>software.amazon.awssdk</groupId>
+            <artifactId>s3</artifactId>
+            <version>2.61.3</version>
+            <exclusions>
+                <!-- Só usamos o cliente síncrono; o Netty seria peso morto. -->
+                <exclusion>
+                    <groupId>software.amazon.awssdk</groupId>
+                    <artifactId>netty-nio-client</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+
         <!-- Health checks (/health/liveness e /health/readiness) e métricas -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

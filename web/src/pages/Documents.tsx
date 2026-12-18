@@ -1,0 +1,172 @@
+import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react';
+
+import * as api from '../api';
+
+const STATUS_LABEL: Record<api.DocumentStatus, string> = {
+  pending: 'Na fila',
+  processing: 'Processando',
+  done: 'Pronto',
+  failed: 'Falhou',
+};
+
+function formatSize(bytes: number) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+export default function Documents() {
+  const [items, setItems] = useState<api.DocumentItem[]>([]);
+  const [cursor, setCursor] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [uploading, setUploading] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const [message, setMessage] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+
+  const load = useCallback(async (next?: string | null) => {
+    setLoading(true);
+    try {
+      const page = await api.listDocuments(next);
+      setItems((prev) => (next ? [...prev, ...page.items] : page.items));
+      setCursor(page.nextCursor);
+    } catch (err) {
+      setMessage({ kind: 'error', text: (err as Error).message });
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  async function upload(file: File) {
+    setMessage(null);
+    // Checagens rápidas para avisar antes de enviar. Quem decide de verdade é a API.
+    if (file.type && file.type !== 'application/pdf') {
+      return setMessage({ kind: 'error', text: 'Envie um arquivo PDF.' });
+    }
+    if (file.size > api.MAX_UPLOAD_BYTES) {
+      return setMessage({ kind: 'error', text: 'O arquivo passa do limite de 20 MB.' });
+    }
+    setUploading(true);
+    try {
+      const doc = await api.uploadDocument(file);
+      const already = items.some((d) => d.id === doc.id);
+      setItems((prev) => [doc, ...prev.filter((d) => d.id !== doc.id)]);
+      setMessage({ kind: 'ok', text: already ? 'Você já tinha enviado este arquivo.' : `"${doc.filename}" enviado.` });
+    } catch (err) {
+      setMessage({ kind: 'error', text: (err as Error).message });
+    } finally {
+      setUploading(false);
+      if (input.current) input.current.value = '';
+    }
+  }
+
+  async function remove(doc: api.DocumentItem) {
+    if (!window.confirm(`Apagar "${doc.filename}"? Isso não pode ser desfeito.`)) return;
+    try {
+      await api.deleteDocument(doc.id);
+      setItems((prev) => prev.filter((d) => d.id !== doc.id));
+    } catch (err) {
+      setMessage({ kind: 'error', text: (err as Error).message });
+    }
+  }
+
+  async function download(doc: api.DocumentItem) {
+    try {
+      await api.downloadDocument(doc);
+    } catch (err) {
+      setMessage({ kind: 'error', text: (err as Error).message });
+    }
+  }
+
+  function onDrop(e: DragEvent) {
+    e.preventDefault();
+    setDragging(false);
+    const file = e.dataTransfer.files[0];
+    if (file) upload(file);
+  }
+
+  return (
+    <section className="card">
+      <h2>Meus documentos</h2>
+      <p className="muted">Envie um PDF para receber um resumo, uma categoria e poder buscar pelo conteúdo.</p>
+
+      <div
+        className={`dropzone${dragging ? ' active' : ''}`}
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={onDrop}
+      >
+        {uploading ? (
+          'Enviando…'
+        ) : (
+          <>
+            Arraste um PDF aqui ou{' '}
+            <button type="button" className="link" onClick={() => input.current?.click()}>
+              escolha um arquivo
+            </button>
+            <span className="hint block">Até 20 MB</span>
+          </>
+        )}
+        <input
+          ref={input}
+          type="file"
+          accept="application/pdf,.pdf"
+          hidden
+          data-testid="file-input"
+          onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])}
+        />
+      </div>
+
+      {message && (
+        <p className={message.kind} role={message.kind === 'error' ? 'alert' : 'status'}>
+          {message.text}
+        </p>
+      )}
+
+      {items.length > 0 ? (
+        <table className="docs">
+          <thead>
+            <tr>
+              <th>Arquivo</th>
+              <th>Tamanho</th>
+              <th>Status</th>
+              <th>Enviado em</th>
+              <th aria-label="Ações" />
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((d) => (
+              <tr key={d.id}>
+                <td className="filename" title={d.filename}>{d.filename}</td>
+                <td>{formatSize(d.sizeBytes)}</td>
+                <td>
+                  <span className={`badge ${d.status}`}>{STATUS_LABEL[d.status]}</span>
+                </td>
+                <td>{new Date(d.createdAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</td>
+                <td className="actions">
+                  <button className="secondary" onClick={() => download(d)}>Baixar</button>
+                  <button className="secondary danger" onClick={() => remove(d)}>Apagar</button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        !loading && <p className="muted small">Nenhum documento ainda.</p>
+      )}
+
+      {cursor && (
+        <button className="secondary" disabled={loading} onClick={() => load(cursor)}>
+          {loading ? 'Carregando…' : 'Carregar mais'}
+        </button>
+      )}
+    </section>
+  );
+}

@@ -12,6 +12,9 @@ import dev.paiva.docs.auth.AuthExceptions.EmailAlreadyUsedException;
 import dev.paiva.docs.auth.AuthExceptions.InvalidCredentialsException;
 import dev.paiva.docs.auth.AuthExceptions.InvalidRefreshTokenException;
 import dev.paiva.docs.auth.TooManyAttemptsException;
+import dev.paiva.docs.document.DocumentExceptions.DocumentNotFoundException;
+import dev.paiva.docs.document.DocumentExceptions.FileTooLargeException;
+import dev.paiva.docs.document.DocumentExceptions.InvalidFileException;
 
 /**
  * Erros no formato padrão RFC 9457 (application/problem+json), sempre com
@@ -28,6 +31,21 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(EmailAlreadyUsedException.class)
     ProblemDetail conflict(EmailAlreadyUsedException e) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
+    }
+
+    @ExceptionHandler(DocumentNotFoundException.class)
+    ProblemDetail notFound(DocumentNotFoundException e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());
+    }
+
+    @ExceptionHandler(InvalidFileException.class)
+    ProblemDetail invalidFile(InvalidFileException e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
+    }
+
+    @ExceptionHandler(FileTooLargeException.class)
+    ProblemDetail tooLarge(FileTooLargeException e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.CONTENT_TOO_LARGE, e.getMessage());
     }
 
     @ExceptionHandler(TooManyAttemptsException.class)

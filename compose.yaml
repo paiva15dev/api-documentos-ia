@@ -1,5 +1,5 @@
 # Ambiente local. Cada etapa do roteiro acrescenta um serviço aqui
-# (RabbitMQ e o storage de arquivos chegam nas próximas etapas).
+# (RabbitMQ chega na próxima etapa).
 services:
   postgres:
     image: pgvector/pgvector:pg17
@@ -27,6 +27,19 @@ services:
       timeout: 3s
       retries: 10
 
+  # Storage compatível com S3 para os PDFs. Em produção, troque por S3, R2 etc.
+  # mudando só as variáveis S3_* da API.
+  storage:
+    image: chrislusf/seaweedfs:4.58
+    command: server -s3 -dir=/data
+    environment:
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:-documentos}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:-documentos-dev-secret}
+    ports:
+      - "127.0.0.1:8333:8333" # só para rodar a API fora do Docker; nunca exposto na rede
+    volumes:
+      - storagedata:/data
+
   api:
     build: .
     environment:
@@ -34,6 +47,9 @@ services:
       DB_USER: ${DB_USER:-documentos}
       DB_PASSWORD: ${DB_PASSWORD:-documentos}
       REDIS_HOST: redis
+      S3_ENDPOINT: http://storage:8333
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-documentos}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-documentos-dev-secret}
       # Sem valor padrão de propósito: sem JWT_SECRET no .env, a API se recusa a subir
       # e diz o motivo no log.
       JWT_SECRET: ${JWT_SECRET:-}
@@ -46,6 +62,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      storage:
+        condition: service_started
 
   web:
     build: ./web
@@ -56,3 +74,4 @@ services:
 
 volumes:
   pgdata:
+  storagedata:

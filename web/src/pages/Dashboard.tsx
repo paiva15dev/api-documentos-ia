@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 
 import * as api from '../api';
 import { useAuth } from '../auth';
+import Documents from './Documents';
 
 export default function Dashboard() {
   const { logout } = useAuth();
@@ -25,19 +26,12 @@ export default function Dashboard() {
       <main className="page">
         {error && <p className="error" role="alert">{error}</p>}
 
-        <section className="card">
-          <h2>Meus documentos</h2>
-          <p className="muted">
-            Envie um PDF para receber um resumo, uma categoria e poder buscar pelo conteúdo.
-          </p>
-          <div className="dropzone disabled" aria-disabled="true">
-            O envio de PDFs chega na próxima etapa do projeto.
-          </div>
-        </section>
+        <Documents />
 
         <section className="card">
           <h2>Busca</h2>
           <input type="search" placeholder="Ex.: contratos com multa por atraso" disabled />
+          <p className="muted small">A busca pelo significado do texto chega junto com o processamento por IA.</p>
         </section>
 
         {me && (

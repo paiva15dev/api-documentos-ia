@@ -122,6 +122,64 @@ export function getMe() {
   return request<Me>('/v1/me');
 }
 
+export type DocumentStatus = 'pending' | 'processing' | 'done' | 'failed';
+
+export type DocumentItem = {
+  id: string;
+  filename: string;
+  sizeBytes: number;
+  status: DocumentStatus;
+  error: string | null;
+  createdAt: string;
+};
+
+export type DocumentPage = { items: DocumentItem[]; nextCursor: string | null };
+
+export const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
+
+export function listDocuments(cursor?: string | null) {
+  const params = new URLSearchParams({ limit: '20' });
+  if (cursor) params.set('cursor', cursor);
+  return request<DocumentPage>(`/v1/documents?${params}`);
+}
+
+export function uploadDocument(file: File) {
+  const form = new FormData();
+  form.append('file', file);
+  // Sem Content-Type manual: o navegador monta o multipart com o "boundary" certo.
+  return request<DocumentItem>('/v1/documents', { method: 'POST', body: form });
+}
+
+export function deleteDocument(id: string) {
+  return request<void>(`/v1/documents/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
+/**
+ * O download precisa do token no cabeçalho, então não dá para usar um simples
+ * <a href>. Baixamos o arquivo com fetch e entregamos ao navegador como Blob.
+ */
+export async function downloadDocument(doc: DocumentItem) {
+  const blob = await requestBlob(`/v1/documents/${encodeURIComponent(doc.id)}/file`);
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = doc.filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+async function requestBlob(path: string, retry = true): Promise<Blob> {
+  const headers = new Headers();
+  if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`);
+  const res = await fetch(path, { headers, credentials: 'same-origin' });
+  if (res.status === 401 && retry) {
+    if (await refresh()) return requestBlob(path, false);
+    onSessionExpired();
+  }
+  if (!res.ok) throw await parseError(res);
+  return res.blob();
+}
+
 // Só para os testes.
 export function __setAccessTokenForTests(token: string | null) {
   accessToken = token;
