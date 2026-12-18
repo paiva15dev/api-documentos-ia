@@ -43,25 +43,21 @@ cd api-documentos-ia
 
 O `.env` guarda senhas e chaves. Ele nunca vai para o Git (está no `.gitignore`).
 
-```powershell
-Copy-Item .env.example .env
-```
-
-Gere uma chave aleatória para assinar os tokens de login (`JWT_SECRET`):
+O jeito mais fácil é o script, que copia o modelo e já gera a chave dos tokens e senhas aleatórias:
 
 ```powershell
-$b = New-Object byte[] 48
-[Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b)
-[Convert]::ToBase64String($b)
+powershell -ExecutionPolicy Bypass -File scripts\gerar-env.ps1
 ```
 
-> macOS/Linux: `openssl rand -base64 48`
+> macOS/Linux: `./scripts/gerar-env.sh`
 
-Abra o `.env` no editor (`notepad .env`) e:
+Ele não sobrescreve um `.env` que já existe. Para conferir que a chave foi gerada:
 
-1. Cole a chave gerada depois de `JWT_SECRET=`, na mesma linha, sem espaços nem aspas.
-2. Troque as senhas `DB_PASSWORD`, `S3_SECRET_KEY` e `RABBITMQ_PASSWORD` por valores seus (só letras e números, para evitar problemas com caracteres especiais).
-3. Salve.
+```powershell
+Select-String '^(JWT_SECRET|DB_PASSWORD)=' .env
+```
+
+> **Cuidado ao editar o `.env`:** troque só os valores, sem apagar as outras linhas. Sem `JWT_SECRET`, a API se recusa a subir (de propósito, para não assinar logins com uma chave vazia).
 
 No fim do `.env` ficam as **portas** que o projeto usa na sua máquina (`POSTGRES_HOST_PORT=5432`, `WEB_HOST_PORT=3000`...). Se alguma já estiver em uso por outro programa, troque por uma livre, por exemplo `POSTGRES_HOST_PORT=15432`. Se trocar `WEB_HOST_PORT` ou `API_HOST_PORT`, use a porta nova nos endereços deste guia.
 
