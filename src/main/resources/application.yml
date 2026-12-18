@@ -89,6 +89,7 @@ app:
   ai:
     # "fake": análise simples local, sem rede nem custo (padrão, para rodar sem chave).
     # "claude": API da Anthropic. A chave vem de ANTHROPIC_API_KEY.
+    # "gemini": API do Google, com cota gratuita (bom para testar). Chave em GEMINI_API_KEY.
     provider: ${AI_PROVIDER:fake}
     model: ${AI_MODEL:claude-opus-5-5}
     # Esforço de raciocínio. Resumir e classificar não precisa do máximo; medium equilibra
@@ -98,9 +99,14 @@ app:
     # ~1,5 milhão de caracteres cabe com folga na janela de contexto do modelo.
     max-text-chars: 1500000
     timeout: 5m
+    gemini:
+      model: ${GEMINI_MODEL:gemini-flash-latest}
+      base-url: ${GEMINI_BASE_URL:https://generativelanguage.googleapis.com}
+      api-key: ${GEMINI_API_KEY:}
   embeddings:
     # "local": modelo pequeno dentro da JVM, sem chave (padrão).
     # "voyage": Voyage AI, melhor em português; chave em VOYAGE_API_KEY.
+    # "gemini": Gemini, multilíngue e com cota gratuita; chave em GEMINI_API_KEY.
     # Trocar de provedor exige reprocessar os documentos: vetores de modelos
     # diferentes não se comparam.
     provider: ${EMBEDDINGS_PROVIDER:local}

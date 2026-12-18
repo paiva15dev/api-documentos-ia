@@ -22,4 +22,12 @@ class EmbeddingConfig {
             @Value("${app.embeddings.voyage-api-key:}") String apiKey) {
         return new VoyageEmbeddingProvider(builder, baseUrl, apiKey);
     }
+
+    @Bean
+    @ConditionalOnProperty(name = "app.embeddings.provider", havingValue = "gemini")
+    EmbeddingProvider geminiEmbeddings(RestClient.Builder builder,
+            @Value("${app.ai.gemini.base-url}") String baseUrl,
+            @Value("${app.ai.gemini.api-key:}") String apiKey) {
+        return new GeminiEmbeddingProvider(builder, baseUrl, apiKey);
+    }
 }

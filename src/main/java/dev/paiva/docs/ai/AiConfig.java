@@ -1,9 +1,11 @@
 package dev.paiva.docs.ai;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.web.client.RestClient;
 
 import com.anthropic.client.AnthropicClient;
 import com.anthropic.client.okhttp.AnthropicOkHttpClient;
@@ -31,6 +33,15 @@ class AiConfig {
     @ConditionalOnProperty(name = "app.ai.provider", havingValue = "claude")
     DocumentAnalyzer claudeAnalyzer(AnthropicClient client, AiProperties props) {
         return new ClaudeDocumentAnalyzer(client, props);
+    }
+
+    @Bean
+    @ConditionalOnProperty(name = "app.ai.provider", havingValue = "gemini")
+    DocumentAnalyzer geminiAnalyzer(RestClient.Builder builder,
+            @Value("${app.ai.gemini.base-url}") String baseUrl,
+            @Value("${app.ai.gemini.api-key:}") String apiKey,
+            @Value("${app.ai.gemini.model}") String model) {
+        return new GeminiDocumentAnalyzer(builder, baseUrl, apiKey, model);
     }
 
     @Bean

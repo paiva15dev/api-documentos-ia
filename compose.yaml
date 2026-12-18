@@ -27,6 +27,9 @@ x-app-env: &app-env
   # Embeddings: a API (perguntas) e o worker (documentos) PRECISAM usar o mesmo modelo.
   EMBEDDINGS_PROVIDER: ${EMBEDDINGS_PROVIDER:-local}
   VOYAGE_API_KEY: ${VOYAGE_API_KEY:-}
+  # Gemini: usado nos embeddings (API e worker) e, se AI_PROVIDER=gemini, na análise.
+  GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+  GEMINI_MODEL: ${GEMINI_MODEL:-gemini-flash-latest}
 
 x-app-depends: &app-depends
   postgres:

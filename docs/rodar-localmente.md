@@ -112,7 +112,26 @@ Abra **http://localhost:3000** no navegador e siga este roteiro:
 
 Um experimento que mostra a fila funcionando: pare o RabbitMQ com `docker compose stop rabbitmq`, envie um PDF (ele fica "Na fila"), suba de novo com `docker compose start rabbitmq` e veja o documento ser processado sozinho.
 
-## 7. Ligar o Claude e a Voyage (opcional, pago)
+## 7. Ligar a IA de verdade
+
+Com `AI_PROVIDER=fake`, o "resumo" é só o começo do texto (aparece "prévia sem IA" na tela). Para ver a IA resumindo e classificando, escolha uma das opções abaixo.
+
+### Opção grátis: Gemini (para testar)
+
+1. Entre em https://aistudio.google.com com uma conta Google e clique em **Get API key** > **Create API key**.
+2. No `.env`:
+   ```bash
+   AI_PROVIDER=gemini
+   EMBEDDINGS_PROVIDER=gemini
+   GEMINI_API_KEY=AIza...
+   ```
+3. `docker compose up -d --build` e envie um PDF novo.
+
+Assim o resumo, a categoria e a busca pelo significado (em português) passam a funcionar, sem custo, dentro da cota gratuita do Google. Se a cota por minuto estourar, o worker espera e tenta de novo sozinho.
+
+> **Privacidade:** no plano gratuito, o Google pode usar o conteúdo enviado para melhorar os produtos dele. Use só PDFs de teste, nada pessoal ou sigiloso. Para dados reais, use um plano pago (Claude, Voyage ou Gemini pago), que não usa os dados para treino.
+
+### Opção paga: Claude e Voyage
 
 Edite o `.env`:
 

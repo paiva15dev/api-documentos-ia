@@ -29,6 +29,10 @@ docker compose up -d --build
 
 Abra http://localhost:3000 para usar o front. O painel do RabbitMQ fica em http://localhost:15672 (usuário e senha do `.env`), e dá para ver a fila enchendo e esvaziando. Para processar com mais workers: `docker compose up -d --scale worker=3`. A API responde direto em http://localhost:8080 (`curl localhost:8080/health`).
 
+### Testar de graça com o Gemini
+
+`AI_PROVIDER=gemini`, `EMBEDDINGS_PROVIDER=gemini` e `GEMINI_API_KEY` (crie em https://aistudio.google.com). Cota gratuita, bom para testar; no plano gratuito o Google pode usar o conteúdo enviado, então só use documentos de teste. Detalhes em [docs/rodar-localmente.md](docs/rodar-localmente.md).
+
 ### Usar o Claude na análise
 
 Por padrão o projeto roda com um analisador falso (`AI_PROVIDER=fake`): sem chave, sem custo, só para o fluxo funcionar. Para usar o Claude de verdade, crie uma chave em https://console.anthropic.com e coloque no `.env`:
