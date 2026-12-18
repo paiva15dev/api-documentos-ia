@@ -1,6 +1,11 @@
 package dev.paiva.docs.document;
 
 import java.time.Instant;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -11,6 +16,7 @@ import org.springframework.stereotype.Component;
 import dev.paiva.docs.ai.AiProperties;
 import dev.paiva.docs.ai.AnalysisInput;
 import dev.paiva.docs.ai.AnalysisRejectedException;
+import dev.paiva.docs.ai.AnalysisResult;
 import dev.paiva.docs.ai.DocumentAnalyzer;
 import dev.paiva.docs.document.PdfInspector.InvalidPdfException;
 import dev.paiva.docs.document.PdfInspector.PdfContent;
@@ -51,6 +57,11 @@ class DocumentWorker {
     private final ChunkStore chunkStore;
     private final Chunker chunker = new Chunker(1000, 200);
     private final int maxTextChars;
+    /**
+     * Threads virtuais para a tarefa paralela: ela passa quase todo o tempo esperando a
+     * rede (API de embeddings), e thread virtual esperando não ocupa thread do sistema.
+     */
+    private final ExecutorService parallel = Executors.newVirtualThreadPerTaskExecutor();
 
     DocumentWorker(DocumentRepository documents, OwnerScope scope, ObjectStorage storage, PdfInspector inspector,
             DocumentAnalyzer analyzer, AiProperties ai, EmbeddingProvider embeddings, ChunkStore chunkStore) {
@@ -85,14 +96,34 @@ class DocumentWorker {
         // Repare: a chamada à IA (lenta, segundos) fica FORA de qualquer transação. Segurar
         // uma conexão do pool durante a chamada esgotaria o pool com poucos workers.
         try {
+            long t0 = System.nanoTime();
             var pdf = inspector.read(storage.get(key));
-            var analysis = analyzer.analyze(toInput(filename, pdf));
+            long tRead = System.nanoTime();
 
-            // Busca: divide em trechos e gera os embeddings, também fora da transação.
-            // PDF escaneado não tem texto extraído; indexamos o resumo da IA no lugar.
-            var chunks = chunker.split(pdf.scanned() ? analysis.summary() : pdf.text());
-            var vectors = embeddings.embedDocuments(chunks);
-
+            // Análise da IA e embeddings são independentes (os dois só precisam do texto),
+            // então rodam AO MESMO TEMPO: o tempo total vira o da mais lenta, não a soma.
+            // Exceção: PDF escaneado não tem texto; ali indexamos o resumo, que só existe
+            // depois da análise.
+            List<String> chunks;
+            List<float[]> vectors;
+            AnalysisResult analysis;
+            if (pdf.scanned()) {
+                analysis = analyzer.analyze(toInput(filename, pdf));
+                chunks = chunker.split(analysis.summary());
+                vectors = embeddings.embedDocuments(chunks);
+            } else {
+                var input = toInput(filename, pdf);
+                chunks = chunker.split(pdf.text());
+                var embedTask = CompletableFuture.supplyAsync(() -> embeddings.embedDocuments(chunks), parallel);
+                try {
+                    analysis = analyzer.analyze(input);
+                    vectors = join(embedTask);
+                } catch (RuntimeException e) {
+                    embedTask.cancel(true);
+                    throw e;
+                }
+            }
+            long tAi = System.nanoTime();
             // Resultado e trechos gravados na MESMA transação: ou o documento fica pronto
             // e buscável, ou nada muda e a fila tenta de novo.
             scope.run(owner, () -> {
@@ -104,10 +135,29 @@ class DocumentWorker {
                 }
                 return updated;
             });
-            log.info("Documento {} processado: {} páginas, categoria {}", id, pdf.pages(), analysis.category());
+            // Tempo de cada etapa no log: é aqui que se descobre o gargalo antes de otimizar.
+            log.info("Documento {} processado: {} páginas, {} trechos, categoria {} | leitura {} ms, IA+embeddings {} ms, total {} ms",
+                    id, pdf.pages(), chunks.size(), analysis.category(), ms(tRead - t0), ms(tAi - tRead),
+                    ms(System.nanoTime() - t0));
         } catch (InvalidPdfException | AnalysisRejectedException e) {
             scope.run(owner, () -> documents.markFailed(id, owner, e.getMessage(), Instant.now()));
             log.info("Documento {} recusado: {}", id, e.getMessage());
+        }
+    }
+
+    private static long ms(long nanos) {
+        return nanos / 1_000_000;
+    }
+
+    /** Desembrulha a exceção do CompletableFuture para a mesma regra de erros de cima. */
+    private static <T> T join(CompletableFuture<T> task) {
+        try {
+            return task.join();
+        } catch (CompletionException e) {
+            if (e.getCause() instanceof RuntimeException re) {
+                throw re;
+            }
+            throw e;
         }
     }
 

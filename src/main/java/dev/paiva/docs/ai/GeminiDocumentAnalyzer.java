@@ -42,16 +42,32 @@ class GeminiDocumentAnalyzer implements DocumentAnalyzer {
     }
 
     private final RestClient http;
+    private final String thinkingLevel;
     private final String model;
     private final ObjectMapper json = new ObjectMapper();
 
     GeminiDocumentAnalyzer(RestClient.Builder builder, String baseUrl, String apiKey, String model) {
+        this(builder, baseUrl, apiKey, model, null);
+    }
+
+    /**
+     * @param thinkingLevel quanto o modelo "pensa" antes de responder (Gemini 3: minimal,
+     *                      low, medium, high). Nulo ou vazio = padrão do modelo. Resumir e
+     *                      classificar não exige raciocínio longo; "low" responde bem mais
+     *                      rápido e gasta menos cota.
+     */
+    GeminiDocumentAnalyzer(RestClient.Builder builder, String baseUrl, String apiKey, String model,
+            String thinkingLevel) {
         if (apiKey == null || apiKey.isBlank()) {
             throw new IllegalStateException("Defina GEMINI_API_KEY para usar AI_PROVIDER=gemini");
         }
         if (!model.matches("[a-zA-Z0-9.-]+")) {
             throw new IllegalStateException("GEMINI_MODEL inválido: " + model);
         }
+        if (thinkingLevel != null && !thinkingLevel.isBlank() && !thinkingLevel.matches("[a-z]+")) {
+            throw new IllegalStateException("GEMINI_THINKING_LEVEL inválido: " + thinkingLevel);
+        }
+        this.thinkingLevel = thinkingLevel == null || thinkingLevel.isBlank() ? null : thinkingLevel;
         // A chave vai no cabeçalho, não na URL: URLs acabam em logs de proxy.
         this.http = builder.baseUrl(baseUrl).defaultHeader("x-goog-api-key", apiKey).build();
         this.model = model;
@@ -70,12 +86,16 @@ class GeminiDocumentAnalyzer implements DocumentAnalyzer {
                 parts.add(Map.of("text", instruction + " O documento é o PDF acima (escaneado, sem texto extraível)."));
             }
         }
+        Map<String, Object> generation = new java.util.LinkedHashMap<>();
+        generation.put("responseMimeType", "application/json");
+        generation.put("responseJsonSchema", schema());
+        if (thinkingLevel != null) {
+            generation.put("thinkingConfig", Map.of("thinkingLevel", thinkingLevel));
+        }
         var body = Map.of(
                 "systemInstruction", Map.of("parts", List.of(Map.of("text", ClaudeDocumentAnalyzer.SYSTEM_PROMPT))),
                 "contents", List.of(Map.of("role", "user", "parts", parts)),
-                "generationConfig", Map.of(
-                        "responseMimeType", "application/json",
-                        "responseJsonSchema", schema()));
+                "generationConfig", generation);
 
         Response response;
         try {

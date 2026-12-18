@@ -81,7 +81,9 @@ app:
     secret-key: ${S3_SECRET_KEY:documentos-dev-secret}
   documents:
     max-size: 20MB
-    max-pages: 300
+    # Páginas por PDF. Mais páginas = mais tempo e mais tokens na IA. 1000 páginas de
+    # texto (~2 milhões de caracteres) ainda cabem na janela de 1M tokens do modelo.
+    max-pages: ${MAX_PAGES:1000}
   # Esta instância consome a fila? Na API do Compose fica desligado e um container
   # separado (worker) faz o processamento; rodando local, um processo faz tudo.
   worker:
@@ -96,13 +98,16 @@ app:
     # qualidade, custo e tempo. Suba para high se a qualidade não bastar.
     effort: ${AI_EFFORT:medium}
     max-tokens: 16000
-    # ~1,5 milhão de caracteres cabe com folga na janela de contexto do modelo.
-    max-text-chars: 1500000
+    # ~2,5 milhões de caracteres (~700 mil tokens) cabem na janela de 1M tokens.
+    max-text-chars: ${MAX_TEXT_CHARS:2500000}
     timeout: 5m
     gemini:
       model: ${GEMINI_MODEL:gemini-flash-latest}
       base-url: ${GEMINI_BASE_URL:https://generativelanguage.googleapis.com}
       api-key: ${GEMINI_API_KEY:}
+      # Raciocínio do Gemini 3 antes de responder: minimal, low, medium ou high.
+      # Vazio = padrão do modelo (que pensa bastante). "low" deixa o resumo mais rápido.
+      thinking-level: ${GEMINI_THINKING_LEVEL:}
   embeddings:
     # "local": modelo pequeno dentro da JVM, sem chave (padrão).
     # "voyage": Voyage AI, melhor em português; chave em VOYAGE_API_KEY.

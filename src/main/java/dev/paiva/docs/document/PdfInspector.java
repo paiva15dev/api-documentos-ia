@@ -39,7 +39,7 @@ class PdfInspector {
 
     private final int maxPages;
 
-    PdfInspector(@Value("${app.documents.max-pages:300}") int maxPages) {
+    PdfInspector(@Value("${app.documents.max-pages:1000}") int maxPages) {
         this.maxPages = maxPages;
     }
 
@@ -61,7 +61,8 @@ class PdfInspector {
                     throw new InvalidPdfException("O PDF não tem páginas");
                 }
                 if (pages > maxPages) {
-                    throw new InvalidPdfException("O PDF tem mais de " + maxPages + " páginas");
+                    throw new InvalidPdfException("O PDF tem " + pages + " páginas; o limite é " + maxPages
+                            + " (ajustável com MAX_PAGES)");
                 }
                 var text = new PDFTextStripper().getText(pdf).strip();
                 long visible = text.codePoints().filter(c -> !Character.isWhitespace(c)).count();

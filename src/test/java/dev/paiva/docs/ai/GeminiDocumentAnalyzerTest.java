@@ -74,6 +74,17 @@ class GeminiDocumentAnalyzerTest {
     }
 
     @Test
+    void nivelDeRaciocinioOpcional() {
+        response = ok("{\"summary\":\"Nota.\",\"category\":\"nota_fiscal\",\"tags\":[]}", "STOP");
+        analyzer().analyze(new AnalysisInput.Text("n.pdf", "texto"));
+        assertThat(body.get()).doesNotContain("thinkingConfig");
+
+        new GeminiDocumentAnalyzer(RestClient.builder(), "http://127.0.0.1:" + server.getAddress().getPort(),
+                "chave-teste", "gemini-flash-latest", "low").analyze(new AnalysisInput.Text("n.pdf", "texto"));
+        assertThat(body.get()).contains("\"thinkingConfig\":{\"thinkingLevel\":\"low\"}");
+    }
+
+    @Test
     void pdfEscaneadoVaiInline() {
         response = ok("{\"summary\":\"Nota.\",\"category\":\"nota_fiscal\",\"tags\":[]}", "STOP");
         analyzer().analyze(new AnalysisInput.Pdf("n.pdf", "%PDF-1.7".getBytes()));
