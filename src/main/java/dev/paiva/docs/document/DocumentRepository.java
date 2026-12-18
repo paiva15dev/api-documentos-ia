@@ -7,6 +7,7 @@ import java.util.UUID;
 
 import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 /**
@@ -39,4 +40,31 @@ interface DocumentRepository extends JpaRepository<Document, UUID> {
             order by d.createdAt desc, d.id desc
             """)
     List<Document> pageAfter(UUID ownerId, Instant createdAt, UUID id, Limit limit);
+
+    // ---------- transições de status usadas pelo worker ----------
+    //
+    // Cada uma é um UPDATE condicional: só muda se o documento estiver no status
+    // esperado. Se duas cópias da mesma mensagem chegarem a workers diferentes, ou se o
+    // documento for apagado no meio, o UPDATE simplesmente afeta 0 linhas.
+
+    @Modifying
+    @Query("""
+            update Document d set d.status = 'processing', d.attempts = d.attempts + 1
+            where d.id = ?1 and d.ownerId = ?2 and d.status in ('pending', 'processing')
+            """)
+    int claim(UUID id, UUID ownerId);
+
+    @Modifying
+    @Query("""
+            update Document d set d.status = 'done', d.pages = ?3, d.error = null, d.processedAt = ?4
+            where d.id = ?1 and d.ownerId = ?2 and d.status = 'processing'
+            """)
+    int markDone(UUID id, UUID ownerId, int pages, Instant now);
+
+    @Modifying
+    @Query("""
+            update Document d set d.status = 'failed', d.error = ?3, d.processedAt = ?4
+            where d.id = ?1 and d.ownerId = ?2 and d.status in ('pending', 'processing')
+            """)
+    int markFailed(UUID id, UUID ownerId, String error, Instant now);
 }

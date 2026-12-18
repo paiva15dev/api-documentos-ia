@@ -26,6 +26,29 @@ spring:
   flyway:
     enabled: true
 
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:documentos}
+    password: ${RABBITMQ_PASSWORD:documentos}
+    # O relay da outbox espera o RabbitMQ confirmar que gravou cada mensagem.
+    publisher-confirm-type: simple
+    listener:
+      simple:
+        # Threads consumindo a fila em cada instância do worker.
+        concurrency: ${WORKER_CONCURRENCY:2}
+        max-concurrency: ${WORKER_MAX_CONCURRENCY:4}
+        # Uma mensagem por vez por thread (distribuição justa entre workers).
+        prefetch: 1
+        # Esgotadas as tentativas, a mensagem não volta para a fila: vai para a DLQ.
+        default-requeue-rejected: false
+        retry:
+          enabled: true
+          max-attempts: 4
+          initial-interval: 1s
+          multiplier: 3 # 1s, 3s, 9s
+          max-interval: 30s
+
   # Uploads: o Spring grava o arquivo em disco temporário em vez de segurar
   # 20 MB na memória para cada upload simultâneo.
   servlet:
@@ -58,6 +81,14 @@ app:
     secret-key: ${S3_SECRET_KEY:documentos-dev-secret}
   documents:
     max-size: 20MB
+    max-pages: 300
+  # Esta instância consome a fila? Na API do Compose fica desligado e um container
+  # separado (worker) faz o processamento; rodando local, um processo faz tudo.
+  worker:
+    enabled: ${WORKER_ENABLED:true}
+  outbox:
+    relay-enabled: ${OUTBOX_RELAY_ENABLED:true}
+    poll-interval: 500ms
   rate-limit:
     # Tentativas de login por IP numa janela (contra robôs varrendo contas).
     login-per-ip: ${RATE_LIMIT_LOGIN_PER_IP:20}
@@ -90,4 +121,4 @@ management:
         # "pronto" só quando o banco responde: o balanceador não manda
         # tráfego para uma réplica que ainda não consegue atender.
         readiness:
-          include: readinessState,db,redis
+          include: readinessState,db,redis,rabbit

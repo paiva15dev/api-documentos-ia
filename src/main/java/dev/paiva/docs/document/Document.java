@@ -35,6 +35,14 @@ public class Document {
 
     private String error;
 
+    private Integer pages;
+
+    @Column(nullable = false)
+    private int attempts;
+
+    @Column(name = "processed_at")
+    private Instant processedAt;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -86,5 +94,17 @@ public class Document {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    public Integer getPages() {
+        return pages;
+    }
+
+    public int getAttempts() {
+        return attempts;
+    }
+
+    public Instant getProcessedAt() {
+        return processedAt;
     }
 }

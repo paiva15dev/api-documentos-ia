@@ -53,7 +53,7 @@ class DocumentTest extends IntegrationTest {
     @Test
     void enviaListaVeEBaixa() throws Exception {
         byte[] pdf = pdf("contrato de aluguel");
-        String id = id(upload(alice, "contrato.pdf", pdf).andExpect(status().isCreated())
+        String id = id(upload(alice, "contrato.pdf", pdf).andExpect(status().isAccepted())
                 .andExpect(header().exists("Location"))
                 .andExpect(jsonPath("$.status").value("pending"))
                 .andExpect(jsonPath("$.filename").value("contrato.pdf")));
@@ -73,7 +73,7 @@ class DocumentTest extends IntegrationTest {
     @Test
     void mesmoArquivoDuasVezesReaproveita() throws Exception {
         byte[] pdf = pdf("repetido");
-        String first = id(upload(alice, "a.pdf", pdf).andExpect(status().isCreated()));
+        String first = id(upload(alice, "a.pdf", pdf).andExpect(status().isAccepted()));
         String second = id(upload(alice, "b.pdf", pdf).andExpect(status().isOk()));
         assertThat(second).isEqualTo(first);
     }
@@ -126,8 +126,8 @@ class DocumentTest extends IntegrationTest {
     @Test
     void mesmoArquivoEmContasDiferentesSaoDocumentosSeparados() throws Exception {
         byte[] pdf = pdf("compartilhado");
-        String a = id(upload(alice, "x.pdf", pdf).andExpect(status().isCreated()));
-        String b = id(upload(bob, "x.pdf", pdf).andExpect(status().isCreated()));
+        String a = id(upload(alice, "x.pdf", pdf).andExpect(status().isAccepted()));
+        String b = id(upload(bob, "x.pdf", pdf).andExpect(status().isAccepted()));
         assertThat(a).isNotEqualTo(b);
     }
 
@@ -183,7 +183,7 @@ class DocumentTest extends IntegrationTest {
     @Test
     void paginaPorCursorSemRepetirNemPular() throws Exception {
         for (int i = 0; i < 5; i++) {
-            upload(alice, "doc" + i + ".pdf", pdf("pagina " + i)).andExpect(status().isCreated());
+            upload(alice, "doc" + i + ".pdf", pdf("pagina " + i)).andExpect(status().isAccepted());
         }
         var ids = new java.util.HashSet<String>();
         String cursor = null;

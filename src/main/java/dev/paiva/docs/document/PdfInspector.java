@@ -1,0 +1,71 @@
+package dev.paiva.docs.document;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.encryption.InvalidPasswordException;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+
+/** Abre o PDF de forma defensiva. Nas próximas etapas, também extrai o texto. */
+@Component
+class PdfInspector {
+
+    /** Erro que não adianta tentar de novo: o arquivo em si é o problema. */
+    static class InvalidPdfException extends RuntimeException {
+        InvalidPdfException(String message) {
+            super(message);
+        }
+    }
+
+    private final int maxPages;
+
+    PdfInspector(@Value("${app.documents.max-pages:300}") int maxPages) {
+        this.maxPages = maxPages;
+    }
+
+    int countPages(InputStream content) {
+        Path tmp = null;
+        try {
+            // Copia para um arquivo temporário: o PDFBox lê dali sob demanda em vez de
+            // carregar tudo na memória, o que importa com vários workers em paralelo.
+            tmp = Files.createTempFile("doc-", ".pdf");
+            try (content) {
+                Files.copy(content, tmp, StandardCopyOption.REPLACE_EXISTING);
+            } catch (IOException e) {
+                // Falha lendo do storage: provavelmente temporária, vale tentar de novo.
+                throw new UncheckedIOException(e);
+            }
+            try (PDDocument pdf = Loader.loadPDF(tmp.toFile())) {
+                int pages = pdf.getNumberOfPages();
+                if (pages == 0) {
+                    throw new InvalidPdfException("O PDF não tem páginas");
+                }
+                if (pages > maxPages) {
+                    throw new InvalidPdfException("O PDF tem mais de " + maxPages + " páginas");
+                }
+                return pages;
+            } catch (InvalidPasswordException e) {
+                throw new InvalidPdfException("O PDF está protegido por senha");
+            } catch (IOException e) {
+                throw new InvalidPdfException("O PDF está corrompido ou não pôde ser lido");
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        } finally {
+            if (tmp != null) {
+                try {
+                    Files.deleteIfExists(tmp);
+                } catch (IOException ignored) {
+                    // o sistema limpa a pasta temporária depois
+                }
+            }
+        }
+    }
+}

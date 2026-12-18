@@ -130,7 +130,9 @@ export type DocumentItem = {
   sizeBytes: number;
   status: DocumentStatus;
   error: string | null;
+  pages: number | null;
   createdAt: string;
+  processedAt: string | null;
 };
 
 export type DocumentPage = { items: DocumentItem[]; nextCursor: string | null };

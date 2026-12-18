@@ -41,6 +41,24 @@ export default function Documents() {
     load();
   }, [load]);
 
+  // Enquanto houver documento na fila ou processando, consulta de novo a cada 2 s.
+  // Simples e suficiente aqui; com muitos usuários, o ideal seria o servidor avisar
+  // (Server-Sent Events ou WebSocket) em vez de cada navegador perguntar.
+  const waiting = items.some((d) => d.status === 'pending' || d.status === 'processing');
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setInterval(async () => {
+      try {
+        const page = await api.listDocuments();
+        const fresh = new Map(page.items.map((d) => [d.id, d]));
+        setItems((prev) => prev.map((d) => fresh.get(d.id) ?? d));
+      } catch {
+        // tenta de novo no próximo ciclo
+      }
+    }, 2000);
+    return () => clearInterval(timer);
+  }, [waiting]);
+
   async function upload(file: File) {
     setMessage(null);
     // Checagens rápidas para avisar antes de enviar. Quem decide de verdade é a API.
@@ -55,7 +73,7 @@ export default function Documents() {
       const doc = await api.uploadDocument(file);
       const already = items.some((d) => d.id === doc.id);
       setItems((prev) => [doc, ...prev.filter((d) => d.id !== doc.id)]);
-      setMessage({ kind: 'ok', text: already ? 'Você já tinha enviado este arquivo.' : `"${doc.filename}" enviado.` });
+      setMessage({ kind: 'ok', text: already ? 'Você já tinha enviado este arquivo.' : `"${doc.filename}" enviado. Processando…` });
     } catch (err) {
       setMessage({ kind: 'error', text: (err as Error).message });
     } finally {
@@ -136,6 +154,7 @@ export default function Documents() {
             <tr>
               <th>Arquivo</th>
               <th>Tamanho</th>
+              <th>Páginas</th>
               <th>Status</th>
               <th>Enviado em</th>
               <th aria-label="Ações" />
@@ -146,8 +165,10 @@ export default function Documents() {
               <tr key={d.id}>
                 <td className="filename" title={d.filename}>{d.filename}</td>
                 <td>{formatSize(d.sizeBytes)}</td>
+                <td>{d.pages ?? '–'}</td>
                 <td>
-                  <span className={`badge ${d.status}`}>{STATUS_LABEL[d.status]}</span>
+                  <span className={`badge ${d.status}`} title={d.error ?? undefined}>{STATUS_LABEL[d.status]}</span>
+                  {d.status === 'failed' && d.error && <span className="hint block">{d.error}</span>}
                 </td>
                 <td>{new Date(d.createdAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</td>
                 <td className="actions">

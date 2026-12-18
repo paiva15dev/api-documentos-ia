@@ -39,10 +39,11 @@ class DocumentController {
         this.service = service;
     }
 
-    record DocumentResponse(UUID id, String filename, long sizeBytes, String status, String error, Instant createdAt) {
+    record DocumentResponse(UUID id, String filename, long sizeBytes, String status, String error, Integer pages,
+            Instant createdAt, Instant processedAt) {
         static DocumentResponse of(Document d) {
             return new DocumentResponse(d.getId(), d.getFilename(), d.getSizeBytes(), d.getStatus(), d.getError(),
-                    d.getCreatedAt());
+                    d.getPages(), d.getCreatedAt(), d.getProcessedAt());
         }
     }
 
@@ -56,9 +57,9 @@ class DocumentController {
         if (!result.created()) {
             return ResponseEntity.ok(body);
         }
-        // 201 + Location. Nas próximas etapas, a resposta vira 202: o processamento
-        // continua em segundo plano e o cliente acompanha o status.
-        return ResponseEntity.created(URI.create("/v1/documents/" + body.id())).body(body);
+        // 202 Accepted: "recebi, mas ainda não terminei". O processamento continua em
+        // segundo plano e o cliente acompanha o status em Location.
+        return ResponseEntity.accepted().location(URI.create("/v1/documents/" + body.id())).body(body);
     }
 
     @GetMapping

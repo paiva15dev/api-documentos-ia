@@ -9,10 +9,11 @@ API que recebe PDFs, processa cada um em segundo plano e devolve resumo, classif
 - Flyway (migrations) e HikariCP (pool de conexões)
 - Spring Security com JWT e senhas em Argon2id
 - Redis (rate limit; depois, cache)
+- RabbitMQ (fila de processamento, com dead letter queue) e PDFBox nos workers
 - Storage compatível com S3 (SeaweedFS local; S3 ou R2 em produção) via AWS SDK
 - Testcontainers (testes contra Postgres e Redis de verdade)
 - Front: React 19, Vite e TypeScript, servido por nginx
-- Próximas etapas: RabbitMQ, extração de texto e IA
+- Próximas etapas: extração de texto e IA
 
 ## Como rodar
 
@@ -23,12 +24,12 @@ cp .env.example .env        # ajuste a senha e gere o JWT_SECRET
 docker compose up -d --build
 ```
 
-Abra http://localhost:3000 para usar o front. A API responde direto em http://localhost:8080 (`curl localhost:8080/health`).
+Abra http://localhost:3000 para usar o front. O painel do RabbitMQ fica em http://localhost:15672 (usuário e senha do `.env`), e dá para ver a fila enchendo e esvaziando. Para processar com mais workers: `docker compose up -d --scale worker=3`. A API responde direto em http://localhost:8080 (`curl localhost:8080/health`).
 
 Para rodar só o banco e a API pela IDE:
 
 ```bash
-docker compose up -d postgres redis storage
+docker compose up -d postgres redis storage rabbitmq
 export JWT_SECRET=$(openssl rand -base64 48)
 ./mvnw spring-boot:run
 ```
@@ -57,7 +58,7 @@ cd web && npm test
 | `POST /v1/auth/refresh` | Usa o cookie para emitir um access token novo e troca o cookie (o antigo deixa de valer) |
 | `POST /v1/auth/logout` | Revoga o refresh token e apaga o cookie |
 | `GET /v1/me` | Dados da conta logada (precisa de `Authorization: Bearer <token>`) |
-| `POST /v1/documents` | Envia um PDF (multipart, campo `file`, até 20 MB). `201` se novo, `200` se você já tinha enviado o mesmo arquivo |
+| `POST /v1/documents` | Envia um PDF (multipart, campo `file`, até 20 MB). `202` se novo (vai para a fila), `200` se você já tinha enviado o mesmo arquivo |
 | `GET /v1/documents?cursor=&limit=` | Lista os seus documentos, do mais novo ao mais antigo, paginado por cursor |
 | `GET /v1/documents/{id}` | Metadados e status de um documento seu |
 | `GET /v1/documents/{id}/file` | Baixa o PDF original |
@@ -82,7 +83,7 @@ Fica em `web/`. Tem cadastro, login, envio de PDF (arrastando ou escolhendo), li
 - [x] 1. Base: Spring Boot, Docker Compose, CI, migrations e health checks
 - [x] 2. Autenticação: cadastro, login, JWT, Argon2id, rate limit no login
 - [x] 3. Upload com dono: validação, storage, Row Level Security, testes de IDOR
-- [ ] 4. Fila e workers: RabbitMQ, retries, idempotência, dead letter queue
+- [x] 4. Fila e workers: RabbitMQ, retries, idempotência, dead letter queue
 - [ ] 5. IA: extração de texto, resumo e classificação, defesa contra prompt injection
 - [ ] 6. Busca semântica: chunks, embeddings, pgvector com HNSW
 - [ ] 7. Escala: pool, cache, cotas, teste de carga com k6
@@ -129,3 +130,17 @@ Fica em `web/`. Tem cadastro, login, envio de PDF (arrastando ou escolhendo), li
 - **Paginação por cursor** `(created_at, id)` com índice: a página 1.000 custa o mesmo que a primeira, ao contrário de `OFFSET`.
 - **Download passa pela API** com `Content-Disposition: attachment`, para o navegador baixar em vez de abrir o arquivo dentro do site. Em escala maior, troca-se por URLs assinadas do storage, válidas por poucos minutos.
 - **SeaweedFS no lugar do MinIO**: o MinIO deixou de publicar imagens Docker abertas. Como o código fala S3, trocar de storage é só mudar as variáveis `S3_*`.
+
+## Decisões da etapa 4
+
+- **A API não processa nada**: o upload responde `202 Accepted` em milissegundos e o PDF vai para a fila. Mil uploads no mesmo minuto deixam a fila maior, não a API mais lenta. Os workers processam no ritmo que aguentam (backpressure).
+- **API e worker são a mesma imagem com papéis diferentes** (`WORKER_ENABLED`). No Compose, a API não consome a fila e o worker escala sozinho: `--scale worker=3`.
+- **Padrão outbox**: o documento e a mensagem para a fila são gravados no Postgres na mesma transação. Um relay publica a outbox no RabbitMQ e só marca como enviada depois da confirmação do broker. Teste feito: com o RabbitMQ desligado, o upload continua funcionando; quando ele volta, o documento é processado sozinho.
+- **`FOR UPDATE SKIP LOCKED` no relay**: várias réplicas podem rodar o relay sem publicar a mesma mensagem duas vezes nem ficar esperando uma pela outra.
+- **Entrega "pelo menos uma vez" + worker idempotente**: toda fila pode entregar uma mensagem repetida. O worker só processa se conseguir mudar o status para `processing` com um `UPDATE` condicional; a mensagem repetida de um documento pronto ou apagado é ignorada.
+- **Dois tipos de erro**: PDF corrompido ou com senha é erro permanente, então falha na hora, sem novas tentativas. Erro temporário (storage fora do ar, por exemplo) tenta de novo em 1 s, 3 s e 9 s; esgotadas as tentativas, a mensagem vai para a dead letter queue e o documento fica como `failed`, com uma mensagem para o usuário.
+- **`prefetch: 1`**: cada thread de worker recebe uma mensagem por vez, então um worker ocupado não acumula trabalho que outro, livre, poderia fazer.
+- **Filas quorum e mensagens persistentes**: sobrevivem a reinícios do RabbitMQ e já estão prontas para um cluster.
+- **A mensagem leva só ids**, nunca o PDF. O arquivo continua protegido no storage.
+- **PDF lido de um arquivo temporário**, não da memória, com limite de páginas. Vários workers em paralelo não estouram a RAM.
+- **Front consulta o status a cada 2 s** só enquanto houver documento na fila. Com muitos usuários, o próximo passo seria o servidor avisar (Server-Sent Events) em vez de cada navegador perguntar.

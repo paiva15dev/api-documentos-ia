@@ -1,5 +1,32 @@
-# Ambiente local. Cada etapa do roteiro acrescenta um serviço aqui
-# (RabbitMQ chega na próxima etapa).
+# Ambiente local completo: docker compose up -d --build
+# Para ver o processamento em paralelo: docker compose up -d --scale worker=3
+
+# Configuração comum à API e ao worker (mesma imagem, papéis diferentes).
+x-app-env: &app-env
+  DB_URL: jdbc:postgresql://postgres:5432/documentos
+  DB_USER: ${DB_USER:-documentos}
+  DB_PASSWORD: ${DB_PASSWORD:-documentos}
+  REDIS_HOST: redis
+  RABBITMQ_HOST: rabbitmq
+  RABBITMQ_USER: ${RABBITMQ_USER:-documentos}
+  RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-documentos}
+  S3_ENDPOINT: http://storage:8333
+  S3_ACCESS_KEY: ${S3_ACCESS_KEY:-documentos}
+  S3_SECRET_KEY: ${S3_SECRET_KEY:-documentos-dev-secret}
+  # Sem valor padrão de propósito: sem JWT_SECRET no .env, a aplicação se recusa a
+  # subir e diz o motivo no log.
+  JWT_SECRET: ${JWT_SECRET:-}
+
+x-app-depends: &app-depends
+  postgres:
+    condition: service_healthy
+  redis:
+    condition: service_healthy
+  rabbitmq:
+    condition: service_healthy
+  storage:
+    condition: service_started
+
 services:
   postgres:
     image: pgvector/pgvector:pg17
@@ -27,6 +54,22 @@ services:
       timeout: 3s
       retries: 10
 
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-documentos}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-documentos}
+    ports:
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672" # painel: http://localhost:15672 (veja as filas enchendo e esvaziando)
+    volumes:
+      - rabbitdata:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
   # Storage compatível com S3 para os PDFs. Em produção, troque por S3, R2 etc.
   # mudando só as variáveis S3_* da API.
   storage:
@@ -43,27 +86,25 @@ services:
   api:
     build: .
     environment:
-      DB_URL: jdbc:postgresql://postgres:5432/documentos
-      DB_USER: ${DB_USER:-documentos}
-      DB_PASSWORD: ${DB_PASSWORD:-documentos}
-      REDIS_HOST: redis
-      S3_ENDPOINT: http://storage:8333
-      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-documentos}
-      S3_SECRET_KEY: ${S3_SECRET_KEY:-documentos-dev-secret}
-      # Sem valor padrão de propósito: sem JWT_SECRET no .env, a API se recusa a subir
-      # e diz o motivo no log.
-      JWT_SECRET: ${JWT_SECRET:-}
+      <<: *app-env
+      # A API só recebe requisições; quem processa os PDFs é o worker.
+      WORKER_ENABLED: "false"
       # A API confia no X-Forwarded-For só porque está atrás do nginx (rede interna).
       FORWARD_HEADERS: native
     ports:
       - "127.0.0.1:8080:8080"
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-      storage:
-        condition: service_started
+    depends_on: *app-depends
+
+  # Mesma imagem da API, só consumindo a fila. Escala separado: mais PDFs na fila,
+  # mais workers, sem mexer na API.
+  worker:
+    build: .
+    environment:
+      <<: *app-env
+      WORKER_ENABLED: "true"
+      OUTBOX_RELAY_ENABLED: "false"
+      WORKER_CONCURRENCY: 2
+    depends_on: *app-depends
 
   web:
     build: ./web
@@ -75,3 +116,4 @@ services:
 volumes:
   pgdata:
   storagedata:
+  rabbitdata:

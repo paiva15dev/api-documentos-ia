@@ -25,6 +25,8 @@ import org.springframework.web.multipart.MultipartFile;
 import dev.paiva.docs.document.DocumentExceptions.DocumentNotFoundException;
 import dev.paiva.docs.document.DocumentExceptions.FileTooLargeException;
 import dev.paiva.docs.document.DocumentExceptions.InvalidFileException;
+import dev.paiva.docs.queue.DocumentJob;
+import dev.paiva.docs.queue.OutboxWriter;
 import dev.paiva.docs.storage.ObjectStorage;
 
 /**
@@ -44,13 +46,15 @@ public class DocumentService {
     private final DocumentRepository documents;
     private final OwnerScope scope;
     private final ObjectStorage storage;
+    private final OutboxWriter outbox;
     private final long maxBytes;
 
-    DocumentService(DocumentRepository documents, OwnerScope scope, ObjectStorage storage,
+    DocumentService(DocumentRepository documents, OwnerScope scope, ObjectStorage storage, OutboxWriter outbox,
             @Value("${app.documents.max-size}") DataSize maxSize) {
         this.documents = documents;
         this.scope = scope;
         this.storage = storage;
+        this.outbox = outbox;
         this.maxBytes = maxSize.toBytes();
     }
 
@@ -96,7 +100,13 @@ public class DocumentService {
         }
 
         try {
-            return new UploadResult(scope.run(ownerId, () -> documents.saveAndFlush(doc)), true);
+            // Documento e mensagem para a fila na MESMA transação (padrão outbox).
+            Document saved = scope.run(ownerId, () -> {
+                Document d = documents.saveAndFlush(doc);
+                outbox.enqueue(new DocumentJob(d.getId(), ownerId));
+                return d;
+            });
+            return new UploadResult(saved, true);
         } catch (DataIntegrityViolationException e) {
             // Dois envios iguais ao mesmo tempo: o índice único barrou o segundo.
             storage.delete(key);
