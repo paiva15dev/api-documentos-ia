@@ -1,15 +1,7 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useState, type FormEvent } from 'react';
 
 import * as api from '../api';
-
-/**
- * O servidor marca as palavras encontradas com \u0002 (início) e \u0003 (fim). Aqui
- * viram <mark>. Montamos elementos React (o texto continua escapado); nada de
- * dangerouslySetInnerHTML com texto vindo do documento.
- */
-function highlight(text: string): ReactNode[] {
-  return text.split(/\u0002([^\u0003]*)\u0003/).map((part, i) => (i % 2 === 1 ? <mark key={i}>{part}</mark> : part));
-}
+import { highlight } from '../highlight';
 
 export default function Search() {
   const [query, setQuery] = useState('');

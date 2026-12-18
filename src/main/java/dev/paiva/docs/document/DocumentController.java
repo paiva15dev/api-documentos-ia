@@ -8,6 +8,10 @@ import java.util.List;
 import java.util.UUID;
 
 import org.springframework.http.ContentDisposition;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -34,9 +38,11 @@ import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBo
 class DocumentController {
 
     private final DocumentService service;
+    private final PageFinder finder;
 
-    DocumentController(DocumentService service) {
+    DocumentController(DocumentService service, PageFinder finder) {
         this.service = service;
+        this.finder = finder;
     }
 
     record DocumentResponse(UUID id, String filename, long sizeBytes, String status, String error, Integer pages,
@@ -99,6 +105,18 @@ class DocumentController {
                         .filename(doc.getFilename(), StandardCharsets.UTF_8).build().toString())
                 .header(HttpHeaders.CACHE_CONTROL, "private, no-store")
                 .body(body);
+    }
+
+    /**
+     * Busca dentro de um PDF: total de ocorrências e a ocorrência número index (a partir
+     * de 0), com a página e um trecho em volta. O front chama de novo com index + 1 para
+     * a próxima; passar do fim volta ao começo.
+     */
+    @GetMapping("/{id}/find")
+    PageFinder.Occurrence find(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id,
+            @RequestParam @NotBlank @Size(min = 2, max = 100) String q,
+            @RequestParam(defaultValue = "0") @Min(-100000) @Max(100000) int index) {
+        return finder.find(owner(jwt), id, q, index);
     }
 
     @DeleteMapping("/{id}")

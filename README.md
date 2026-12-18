@@ -91,6 +91,7 @@ cd web && npm test
 | `GET /v1/documents?cursor=&limit=` | Lista os seus documentos, do mais novo ao mais antigo, paginado por cursor |
 | `GET /v1/documents/{id}` | Metadados e status de um documento seu |
 | `GET /v1/documents/{id}/file` | Baixa o PDF original |
+| `GET /v1/documents/{id}/find?q=&index=` | Busca dentro de um PDF: total de ocorrências e a ocorrência `index` com a página e um trecho em volta (sem diferenciar maiúsculas e acentos) |
 | `DELETE /v1/documents/{id}` | Apaga o registro, o arquivo e os trechos indexados |
 | `GET /v1/search?q=&limit=` | Busca híbrida (significado + palavras) nos seus documentos. Até 30 buscas por minuto |
 | `GET /health` | A API está de pé |

@@ -159,3 +159,11 @@ button.danger { color: var(--error); }
 .password-field .reveal:hover { color: inherit; background: var(--border); }
 .password-field .reveal:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .tags .hint.demo { color: #9a6700; }
+
+.find-row td { background: var(--bg, transparent); padding-top: 4px; }
+.find { display: grid; gap: 8px; padding: 8px 0; }
+.occurrence { padding: 12px; border: 1px solid var(--border); border-radius: 8px; }
+.occurrence-head { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-bottom: 8px; font-size: 0.9rem; }
+.page-tag { font-size: 0.8rem; padding: 1px 10px; border-radius: 999px; background: #dbeafe; color: #1e40af; font-weight: 500; }
+.occurrence-nav { margin-left: auto; display: flex; gap: 6px; }
+.occurrence-snippet { margin: 0; font-size: 0.92rem; line-height: 1.5; }

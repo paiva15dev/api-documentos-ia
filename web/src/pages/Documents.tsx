@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useRef, useState, type DragEvent } from 'react';
 
 import * as api from '../api';
+import DocumentFind from '../components/DocumentFind';
 
 const STATUS_LABEL: Record<api.DocumentStatus, string> = {
   pending: 'Na fila',
@@ -23,6 +24,17 @@ export default function Documents() {
   const [dragging, setDragging] = useState(false);
   const [message, setMessage] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
   const input = useRef<HTMLInputElement>(null);
+  // Documentos com a busca interna aberta.
+  const [finding, setFinding] = useState<Set<string>>(new Set());
+
+  function toggleFind(id: string) {
+    setFinding((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
 
   const load = useCallback(async (next?: string | null) => {
     setLoading(true);
@@ -87,6 +99,12 @@ export default function Documents() {
     try {
       await api.deleteDocument(doc.id);
       setItems((prev) => prev.filter((d) => d.id !== doc.id));
+      // A busca interna some junto (no servidor, o texto das páginas já foi apagado).
+      setFinding((prev) => {
+        const next = new Set(prev);
+        next.delete(doc.id);
+        return next;
+      });
     } catch (err) {
       setMessage({ kind: 'error', text: (err as Error).message });
     }
@@ -175,6 +193,11 @@ export default function Documents() {
                 </td>
                 <td>{new Date(d.createdAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</td>
                 <td className="actions">
+                  {d.status === 'done' && (
+                    <button className="secondary" aria-expanded={finding.has(d.id)} onClick={() => toggleFind(d.id)}>
+                      {finding.has(d.id) ? 'Fechar busca' : 'Buscar no PDF'}
+                    </button>
+                  )}
                   <button className="secondary" onClick={() => download(d)}>Baixar</button>
                   <button className="secondary danger" onClick={() => remove(d)}>Apagar</button>
                 </td>
@@ -197,6 +220,13 @@ export default function Documents() {
                         d.aiModel && <span className="hint">resumo gerado por {d.aiModel}</span>
                       )}
                     </div>
+                  </td>
+                </tr>
+              )}
+              {d.status === 'done' && finding.has(d.id) && (
+                <tr className="find-row">
+                  <td colSpan={7}>
+                    <DocumentFind doc={d} />
                   </td>
                 </tr>
               )}

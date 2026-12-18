@@ -226,3 +226,23 @@ export const CATEGORY_LABEL: Record<string, string> = {
   manual: 'Manual',
   outro: 'Outro',
 };
+
+/** Uma ocorrência do termo dentro de um PDF, com a página e o trecho em volta. */
+export type Occurrence = {
+  query: string;
+  /** Quantas vezes o termo aparece no PDF (sem diferenciar maiúsculas e acentos). */
+  total: number;
+  /** Posição desta ocorrência, a partir de 0. */
+  index: number;
+  page: number | null;
+  pages: number;
+  /** Trecho com o termo entre \u0002 e \u0003. */
+  snippet: string | null;
+  /** false: o PDF não tem texto por página (escaneado ou enviado antes deste recurso). */
+  searchable: boolean;
+};
+
+export function findInDocument(id: string, q: string, index = 0) {
+  const params = new URLSearchParams({ q, index: String(index) });
+  return request<Occurrence>(`/v1/documents/${id}/find?${params}`);
+}

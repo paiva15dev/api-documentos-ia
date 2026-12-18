@@ -55,6 +55,7 @@ class DocumentWorker {
     private final DocumentAnalyzer analyzer;
     private final EmbeddingProvider embeddings;
     private final ChunkStore chunkStore;
+    private final PageStore pages;
     private final Chunker chunker = new Chunker(1000, 200);
     private final int maxTextChars;
     /**
@@ -64,7 +65,8 @@ class DocumentWorker {
     private final ExecutorService parallel = Executors.newVirtualThreadPerTaskExecutor();
 
     DocumentWorker(DocumentRepository documents, OwnerScope scope, ObjectStorage storage, PdfInspector inspector,
-            DocumentAnalyzer analyzer, AiProperties ai, EmbeddingProvider embeddings, ChunkStore chunkStore) {
+            DocumentAnalyzer analyzer, AiProperties ai, EmbeddingProvider embeddings, ChunkStore chunkStore, PageStore pages) {
+        this.pages = pages;
         this.embeddings = embeddings;
         this.chunkStore = chunkStore;
         this.documents = documents;
@@ -132,6 +134,7 @@ class DocumentWorker {
                         Instant.now());
                 if (updated == 1) {
                     chunkStore.replace(id, owner, chunks, vectors, embeddings.model());
+                    pages.replace(id, owner, pdf.pageTexts());
                 }
                 return updated;
             });
