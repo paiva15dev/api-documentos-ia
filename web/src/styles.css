@@ -144,3 +144,13 @@ button.danger { color: var(--error); }
 .result-head { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; font-weight: 500; }
 .snippet { margin: 0; font-size: 0.9rem; line-height: 1.45; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 .snippet mark { background: #fff1a8; color: inherit; border-radius: 2px; padding: 0 1px; }
+
+.password-field { position: relative; display: block; }
+.password-field input { width: 100%; padding-right: 44px; }
+.password-field .reveal {
+  position: absolute; top: 50%; right: 6px; transform: translateY(-50%);
+  display: grid; place-items: center; width: 32px; height: 32px; padding: 0;
+  background: transparent; border: 0; border-radius: 6px; color: var(--muted); cursor: pointer;
+}
+.password-field .reveal:hover { color: inherit; background: var(--border); }
+.password-field .reveal:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }

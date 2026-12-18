@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 
+import PasswordInput from '../components/PasswordInput';
 import * as api from '../api';
 
 const MIN = 12;
@@ -41,8 +42,7 @@ export default function Register() {
         </label>
         <label>
           Senha
-          <input
-            type="password"
+          <PasswordInput
             autoComplete="new-password"
             required
             minLength={MIN}
@@ -54,8 +54,7 @@ export default function Register() {
         </label>
         <label>
           Confirmar senha
-          <input
-            type="password"
+          <PasswordInput
             autoComplete="new-password"
             required
             value={confirm}

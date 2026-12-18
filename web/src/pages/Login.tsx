@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useLocation } from 'react-router';
 
+import PasswordInput from '../components/PasswordInput';
 import { useAuth } from '../auth';
 
 export default function Login() {
@@ -37,8 +38,7 @@ export default function Login() {
         </label>
         <label>
           Senha
-          <input
-            type="password"
+          <PasswordInput
             autoComplete="current-password"
             required
             value={password}
